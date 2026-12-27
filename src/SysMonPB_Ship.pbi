@@ -309,8 +309,8 @@ Procedure CoreCell(item, w.f, h.f, *r.CORECELL)
 EndProcedure
 
 Procedure CoreToggle(item)
-  Protected *d = gCpu\d
-  gCpu\d = @mCpu : ChartToggle(@gCpu, item) : gCpu\d = *d
+  Protected *d = gCpu\d, *from = gCpu\from
+  gCpu\d = @mCpu : gCpu\from = 0 : ChartToggle(@gCpu, item) : gCpu\d = *d : gCpu\from = *from : ChartData(@gCpu)
   AUI::CustomRedraw(gCores)
 EndProcedure
 
@@ -1124,9 +1124,7 @@ Procedure ShipTabs(x, y, w, h)
   Protected top = y + 2 + th\tab
   SetRect_(@gArea(3), x, y, x + w, y + h)
   PlaceControl(gPanel, x, y, w, h)
-  PlaceControl(gDisk\handle, x + 1, top, w - 2, h - 3 - th\tab)
-  PlaceControl(gInfo, x + 1, top, w - 2, h - 3 - th\tab)
-  PlaceControl(gClocks\handle, x + 1, top, w - 2, h - 3 - th\tab)
+  PlaceTabs(x + 1, top, w - 2, h - 3 - th\tab)
 EndProcedure
 
 Procedure ShipTable(x, y, w, h)
@@ -1250,7 +1248,7 @@ Procedure ShipViews()
   ShowControl(gCpu\handle, charts) : ShowControl(gMem\handle, charts) : ShowControl(gNet\handle, charts)
   ShowControl(gCores, Bool(th\ship And charts)) : ShowControl(gHudSwitch, hud)
   ShowControl(gPanel, 1 - gTabsHidden)
-  ShowControl(gDisk\handle, Bool(gTab = 0 And gTabsHidden = 0)) : ShowControl(gInfo, Bool(gTab = 1 And gTabsHidden = 0)) : ShowControl(gClocks\handle, Bool(gTab = 2 And gTabsHidden = 0))
+  ShowTabs()
 EndProcedure
 
 ; was nur hier zu sehen ist oder nur in den anderen Designs
@@ -1260,7 +1258,7 @@ Procedure ShipShow(on)
     gShipShown = on
     ShowControl(gShipBack, #True) : If on = 0 : PlaceControl(gShipBack, 0, 0, 1, 1) : AUI::CustomRedraw(gShipBack) : EndIf      ; ganz verschwindet er in Tidy()
      ShowControl(gShipInfo, on)
-    ShowControl(gFrame, 1 - on) : ShowControl(gThemeLabel, 1 - on)
+    ShowControl(gFrame, 1 - on) : ShowControl(gThemeLabel, 1 - on) : ShowGpuNow(1 - on)
     For i = 0 To 4
       ShowControl(gNow(i)\caption, 1 - on) : ShowControl(gNow(i)\value, 1 - on) : ShowControl(gNow(i)\note, 1 - on)
       If gNow(i)\bar : ShowControl(gNow(i)\bar, 1 - on) : EndIf

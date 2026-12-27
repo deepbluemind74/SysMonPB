@@ -20,16 +20,20 @@ The program is not digitally signed, so Windows may show a warning at the first 
 - **CPU:** total load, load and clock of every logical processor, and details such as cores, caches and instruction sets
 - **Memory:** in use, free and committed
 - **Network:** data received and sent per second, all adapters together
-- **Drives:** used and free space
+- **Drives:** used and free space, and how busy each drive is
+- **GPU:** load of each graphics card (Windows 10 version 1709 or later)
 - **Processes:** CPU, memory, threads, handles, and data read and written per second
 
-Everything is updated once a second. Pick a process in the table and the charts show that process instead of the whole computer.
+Everything is updated once a second. Pick a process in the table and the charts show that process instead of the whole computer; drives and GPU always stand for the whole computer.
 
 ## What you can do with it
 
 - **Find and sort processes,** open their file location, copy their name or PID
 - **End a process** together with everything it started. SysMonPB asks first and refuses if Windows would crash without one of these processes.
 - **Count like Task Manager:** a switch in the menu, so that the figures can be compared with those of Task Manager
+- **Look back** over 1, 5, 15 or 60 minutes. Even a peak of one second stays visible, and pointing at it shows when it happened.
+- **Get a warning** when the CPU stays above 90 % for a minute, memory is almost full or a drive has less than 5 % free
+- **Save the readings as CSV,** for Excel for example: one row per second, up to the last hour
 - **Copy, save or print** the charts
 - **Zoom** from 75 to 300 %, in addition to the display scaling of Windows
 - **Icon next to the clock** that shows the CPU load as a number. Minimise the window and SysMonPB keeps running there.
@@ -48,7 +52,7 @@ Ten themes are plain windows: System (follows Windows), Dark, Light, Midnight, T
 | ![Audio: Mixing console](docs/images/audio.en.jpg)<br>Audio: Mixing console | ![Blueprint: Specification](docs/images/blueprint.en.jpg)<br>Blueprint: Specification |
 | ![Notebook: Torn-off page](docs/images/notebook.en.jpg)<br>Notebook: Torn-off page | ![Kids: Sunny day](docs/images/kids.en.jpg)<br>Kids: Sunny day |
 
-The program uses few resources. On the test computer (20 logical processors, 1400 × 800 window), the plain Dark theme took about 1 % of one logical processor and about 9 MB of RAM (working set). The elaborate themes measured took 2 to 5 % and up to 30 MB.
+The program uses few resources. On the test computer (20 logical processors, 1400 × 800 window), the plain Dark theme took about 1 % of one logical processor and about 10 MB of RAM (working set). The elaborate themes measured took 2 to 5 % and up to 30 MB.
 
 ## Operation
 
@@ -56,7 +60,11 @@ Choose the theme in the list at the top. Everything else is in the menu that ope
 
 Minimising hides the window and leaves the icon next to the clock, possibly behind the small arrow there. The icon is green, yellow from 80 % CPU load and red from 92 %. A click on it brings the window back, a right-click opens a small menu. If you prefer normal minimising, turn off *Icon next to the clock* in the menu. Closing the window always quits the program.
 
-SysMonPB remembers the theme, language, zoom, window size and position, column widths, sort order and the switches in the menu. They are stored in `SysMonPB.ini` in the same folder as `SysMonPB.exe`; delete that file to start with the defaults again. If Windows does not let the program write to its folder, for example under `C:\Program Files`, it still runs but does not save anything.
+You choose how far back the charts go under *Span* in the menu. SysMonPB keeps the last hour in memory; F5 clears it, and so does closing the program. For the CSV file it uses the decimal and list separators set in Windows, so that Excel opens it correctly on the same computer.
+
+Each warning comes once, and again only after things have improved in between. For CPU and memory it names the process that uses the most. It appears at the top of the window and as a Windows notification. If the window is minimised, the icon next to the clock flashes as well, which helps if notifications are turned off in Windows. You can turn each warning on or off under *Alerts* in the menu. To change the limits, quit SysMonPB and edit the `[Alerts]` section of `SysMonPB.ini`.
+
+SysMonPB remembers the theme, language, zoom, time span, window size and position, column widths, sort order and the switches in the menu. They are stored in `SysMonPB.ini` in the same folder as `SysMonPB.exe`; delete that file to start with the defaults again. If Windows does not let the program write to its folder, for example under `C:\Program Files`, it still runs but does not save anything.
 
 | Key or mouse | Action |
 |---|---|
@@ -85,7 +93,7 @@ In the PureBasic IDE, open `src\SysMonPB.pb` and compile it. If you set up the o
 
 | Folder | Contents |
 |---|---|
-| `src` | Source code. `SysMonPB.pb` is the main file, `SysMonPB_Data.pbi` reads the figures and works without the interface, `SysMonPB_Settings.pbi` saves the settings and `SysMonPB_Tray.pbi` is the icon next to the clock. |
+| `src` | Source code. `SysMonPB.pb` is the main file, `SysMonPB_Data.pbi` reads the figures (GPU and drive activity in `SysMonPB_Devices.pbi`) and works without the interface, `SysMonPB_Settings.pbi` saves the settings, `SysMonPB_Tray.pbi` is the icon next to the clock, `SysMonPB_Alerts.pbi` gives the warnings and `SysMonPB_Csv.pbi` writes the CSV file. |
 | `lib\AsmUI` | The GUI framework AsmUI |
 | `assets` | Icon, version information and fonts |
 | `docs` | Pictures for this page |

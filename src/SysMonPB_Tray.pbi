@@ -14,9 +14,10 @@ EndEnumeration
 
 Global gTrayShown, gTrayIcon, gTrayLoad = -1, gTrayTip.s, gTrayFont
 
-; das Symbol mit der Zahl, in der Größe, die Windows dort zeigt
+; das Symbol mit der Zahl (-1 = Ausrufezeichen für eine Warnung), in der Größe, die Windows dort zeigt
 Procedure TrayPicture(load)
   Protected size = GetSystemMetrics_(#SM_CXSMICON), image, icon, info.ICONINFO, text.s = Str(load), high.d, back = RGBA(22, 122, 62, 255), ink = RGBA(255, 255, 255, 255)
+  If load < 0 : text = "!" : load = 100 : EndIf
   If load >= 92 : back = RGBA(200, 32, 32, 255) : ElseIf load >= 80 : back = RGBA(255, 200, 40, 255) : ink = RGBA(0, 0, 0, 255) : EndIf
   If gTrayFont = 0 : gTrayFont = FaceLoad("Tahoma", 1) : EndIf
   image = CreateImage(#PB_Any, size, size, 32, #PB_Image_Transparent) : If image = 0 : ProcedureReturn 0 : EndIf
@@ -36,18 +37,23 @@ EndProcedure
 
 ; nach jeder Messung, auch minimiert. Ein neues Bild gibt es nur für eine neue Zahl
 Procedure TrayUpdate(*s.sysmon_stats)
-  Protected load, icon, tip.s
+  Protected load, shown, icon, tip.s, gpu.d
   If gTrayShown = 0 Or *s = 0 : ProcedureReturn : EndIf
   load = Round(*s\cpu, #PB_Round_Nearest) : If load < 0 : load = 0 : ElseIf load > 100 : load = 100 : EndIf
-  If load <> gTrayLoad
-    icon = TrayPicture(load)
+  If gAlertBlink And IsIconic_(WindowID(#Win)) = 0 : gAlertBlink = 0 : EndIf
+  shown = load : If gAlertBlink And gTrayLoad >= 0 : shown = -1 : EndIf      ; im Wechsel mit der Zahl
+  If shown <> gTrayLoad
+    icon = TrayPicture(shown)
     If icon
       ChangeSysTrayIcon(#Tray, icon)
       If gTrayIcon : DestroyIcon_(gTrayIcon) : EndIf
-      gTrayIcon = icon : gTrayLoad = load
+      gTrayIcon = icon : gTrayLoad = shown
     EndIf
   EndIf
   tip = #Title$ + #LF$ + Tr("CPU") + " " + Str(load) + Percent() + #LF$ + Tr("Memory") + " " + GB(*s\memtotal - *s\memavail) + " " + Tr("of ") + GB(*s\memtotal)
+  ForEach *s\gpus() : If *s\gpus()\load > gpu : gpu = *s\gpus()\load : EndIf : Next
+  If ListSize(*s\gpus()) : tip + #LF$ + "GPU " + StrD(gpu, 0) + Percent() : EndIf
+  If gAlertBlink : tip = #Title$ + #LF$ + Left(gAlertText, 115) : EndIf
   If tip <> gTrayTip : gTrayTip = tip : SysTrayIconToolTip(#Tray, tip) : EndIf
 EndProcedure
 
@@ -83,6 +89,23 @@ Procedure TrayOpen()
   Protected window = WindowID(#Win)
   If IsIconic_(window) : ShowWindow_(window, #SW_RESTORE) : OnRestore() : EndIf
   SetForegroundWindow_(window)
+EndProcedure
+
+; NOTIFYICONDATA auf x64, die Lücken ausgeschrieben
+Structure TRAYNOTE
+  size.l : pad1.l : window.i : id.l : flags.l : message.l : pad2.l : icon.i
+  tip.u[128] : state.l : stateMask.l
+  info.u[256] : version.l
+  title.u[64] : infoFlags.l : guid.a[16] : pad3.l : balloonIcon.i
+EndStructure
+
+; eine Meldung von Windows am Symbol. Ausgabe: hat Windows sie angenommen?
+Procedure TrayNote(text.s)
+  Protected note.TRAYNOTE
+  If gTrayShown = 0 : ProcedureReturn 0 : EndIf
+  note\size = SizeOf(TRAYNOTE) : note\window = WindowID(#Win) : note\id = #Tray : note\flags = $10 : note\infoFlags = 2 | $80      ; NIF_INFO; Warnzeichen, nicht während einer Ruhezeit
+  PokeS(@note\info, text, 255, #PB_Unicode) : PokeS(@note\title, #Title$, 63, #PB_Unicode)
+  ProcedureReturn Shell_NotifyIcon_(1, @note)      ; NIM_MODIFY
 EndProcedure
 
 Procedure TrayPopup()

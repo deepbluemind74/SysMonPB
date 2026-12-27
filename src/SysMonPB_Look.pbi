@@ -113,6 +113,13 @@ DataSection
   Data.s "Always on top", "Immer im Vordergrund", "Icon next to the clock", "Symbol neben der Uhr", "Open SysMonPB", "SysMonPB öffnen", "Quit", "Beenden"
   Data.s "Settings cannot be saved: the program folder is write-protected.", "Einstellungen lassen sich nicht speichern: Der Programmordner ist schreibgeschützt."
   Data.s "Windows did not accept the icon.", "Windows hat das Symbol nicht angenommen."
+  Data.s "Span", "Zeitraum", "1 minute", "1 Minute", " minutes", " Minuten", "Alerts", "Warnungen", " of ", " von ", "Drives", "Laufwerke"
+  Data.s "GPU load, %", "GPU-Last, %", "Drive activity, %", "Aktivität der Laufwerke, %", "Drive traffic, KB/s", "Laufwerke, KB/s", "read", "gelesen", "written", "geschrieben", "Time", "Zeit"
+  Data.s "Save readings as CSV...", "Messwerte als CSV speichern ...", "SysMonPB readings", "SysMonPB Messwerte", "Readings saved: ", "Messwerte gespeichert: ", "There are no readings yet.", "Es gibt noch keine Messwerte."
+  Data.s "CPU above %1 % for %2 seconds", "CPU %2 Sekunden lang über %1 %", "Memory above %1 %", "Speicher über %1 %", "Drive with less than %1 % free", "Laufwerk mit weniger als %1 % frei"
+  Data.s "CPU above %1 % for %2 seconds. Uses the most: %3.", "CPU seit %2 Sekunden über %1 %. Am meisten braucht %3."
+  Data.s "Memory almost full: %1 % in use. Uses the most: %3.", "Speicher fast voll: %1 % belegt. Am meisten braucht %3."
+  Data.s "Drive %1 is almost full: %2 free.", "Laufwerk %1 ist fast voll: noch %2 frei."
   Data.s "Larger", "Größer"
   Data.s "Smaller", "Kleiner"
   Data.s "Ctrl", "Strg"
@@ -402,6 +409,7 @@ EndProcedure
 ; ---------------------------------------------------------------- Diagramme (Regeln von Chart.js)
 
 #Last = 59                                ; Index des neuesten Messwerts, eine Linie zeigt also 60
+#Long = 3600                              ; so viele Sekunden werden außerdem behalten, für den langen Verlauf und die CSV-Datei
 
 Enumeration
   #Chart_Line
@@ -414,6 +422,7 @@ Structure SERIES
   color.i                                 ; Nummer in der Palette, -1 = Schriftfarbe
   hidden.i
   Array v.d(0)
+  Array long.f(0)                         ; ein Wert je Sekunde, Platz = Sekunde % #Long
   x.f : y.f : w.f                         ; Eintrag in der Legende, zuletzt gezeichnet
 EndStructure
 
@@ -423,6 +432,10 @@ Structure CHARTDATA
   maximum.d                               ; Ende der Werteachse, 0 = nach den Werten
   count.i                                 ; Stellen, 0 = noch nichts gemessen
   Array label.s(0)
+  Array at.q(0)                           ; Uhrzeit dazu, 0 = unbekannt
+  last.q                                  ; Sekunde des neuesten Werts in long(), siehe HistoryNow()
+  wide.i                                  ; Sekunden je Stelle und je Beschriftung, 0 = die übliche Minute
+  marks.i
   Array s.SERIES(0)
 EndStructure
 
@@ -431,7 +444,9 @@ Structure CHART
   kind.i
   legend.i
   allToggles.i                            ; der erste Eintrag der Legende schaltet alle anderen
-  *d.CHARTDATA
+  *d.CHARTDATA                            ; was zu sehen ist: *from oder bei längerem Verlauf view
+  *from.CHARTDATA                         ; hierher kommen die Werte einer Linie
+  view.CHARTDATA
   left.f : top.f : right.f : bottom.f     ; Fläche, zuletzt gezeichnet
   most.d                                  ; Ende der Achse dazu
   hot.i                                   ; Stelle unter der Maus, -1 = keine
@@ -444,29 +459,74 @@ EndStructure
 
 Procedure DataInit(*d.CHARTDATA, title.s, names.s, count, maximum.d, firstColor = 0)
   Protected i, k, n = CountString(names, #LF$)
-  *d\title = title : *d\suffix = "" : *d\maximum = maximum : *d\count = 0
-  ReDim *d\label(count - 1) : ReDim *d\s(n)
+  *d\title = title : *d\suffix = "" : *d\maximum = maximum : *d\count = 0 : *d\last = 0
+  ReDim *d\label(count - 1) : ReDim *d\at(count - 1) : ReDim *d\s(n)
   For i = 0 To n
     *d\s(i)\name = StringField(names, i + 1, #LF$)
     *d\s(i)\color = i + firstColor : *d\s(i)\hidden = 0
     ReDim *d\s(i)\v(count - 1)
     For k = 0 To count - 1 : *d\s(i)\v(k) = NaN() : Next
+    For k = 0 To ArraySize(*d\s(i)\long()) : *d\s(i)\long(k) = NaN() : Next
   Next
-  For k = 0 To count - 1 : *d\label(k) = "" : Next
+  For k = 0 To count - 1 : *d\label(k) = "" : *d\at(k) = 0 : Next
 EndProcedure
 
 ; leert den Verlauf. Was in der Legende ausgeblendet ist, bleibt es
 Procedure DataClear(*d.CHARTDATA)
   Protected i, k
-  For k = 0 To ArraySize(*d\label()) : *d\label(k) = "" : Next
+  *d\last = 0
+  For k = 0 To ArraySize(*d\label()) : *d\label(k) = "" : *d\at(k) = 0 : Next
   For i = 0 To ArraySize(*d\s())
     For k = 0 To ArraySize(*d\s(i)\v()) : *d\s(i)\v(k) = NaN() : Next
+    For k = 0 To ArraySize(*d\s(i)\long()) : *d\s(i)\long(k) = NaN() : Next
   Next
 EndProcedure
 
-; Platz für den nächsten Messwert einer Linie: der älteste fällt links heraus
-Procedure DataStep(*d.CHARTDATA, label.s)
-  Protected i, k
+Global gSpan = 1                          ; so viele Minuten zeigen die Diagramme
+Global gWall.q                            ; Uhrzeit minus HistoryNow()
+
+Import "kernel32.lib"
+  GetTickCount64.q()
+EndImport
+
+; Sekunden seit dem Start von Windows, auch im Ruhezustand. Die Uhr kann jemand verstellen, das hier nicht
+Procedure.q HistoryNow()
+  Protected now.q = GetTickCount64() / 1000
+  If Abs(Date() - now - gWall) > 2 : gWall = Date() - now : EndIf
+  ProcedureReturn now
+EndProcedure
+
+; ändert die Reihen, ein Laufwerk zum Beispiel ist dazugekommen. Was es schon gab, behält seinen Verlauf
+Procedure DataNames(*d.CHARTDATA, names.s)
+  Protected i, k, n = ArraySize(*d\s()), last.q = *d\last, now.s, Dim old.SERIES(n)
+  For i = 0 To n : If i : now + #LF$ : EndIf : now + *d\s(i)\name : Next
+  If now = names : ProcedureReturn #False : EndIf
+  For i = 0 To n : CopyStructure(@*d\s(i), @old(i), SERIES) : Next
+  *d\last = 0
+  ReDim *d\s(CountString(names, #LF$))
+  For i = 0 To ArraySize(*d\s())
+    ClearStructure(@*d\s(i), SERIES) : InitializeStructure(@*d\s(i), SERIES)
+    *d\s(i)\name = StringField(names, i + 1, #LF$) : ReDim *d\s(i)\v(#Last)
+    For k = 0 To #Last : *d\s(i)\v(k) = NaN() : Next
+    For k = 0 To n : If old(k)\name = *d\s(i)\name : CopyStructure(@old(k), @*d\s(i), SERIES) : Break : EndIf : Next
+    *d\s(i)\color = i
+  Next
+  *d\last = last
+  ProcedureReturn #True
+EndProcedure
+
+; Platz für den nächsten Messwert einer Linie: der älteste fällt links heraus. at = Uhrzeit
+Procedure DataStep(*d.CHARTDATA, label.s, at.q)
+  Protected i, k, now.q = HistoryNow(), first.q = *d\last + 1
+  If *d\last = 0 Or now - *d\last >= #Long : first = now - #Long + 1 : If first < 1 : first = 1 : EndIf : EndIf
+  For i = 0 To ArraySize(*d\s())
+    If ArraySize(*d\s(i)\long()) < #Long - 1
+      ReDim *d\s(i)\long(#Long - 1) : For k = 0 To #Long - 1 : *d\s(i)\long(k) = NaN() : Next
+    EndIf
+    For k = first To now : *d\s(i)\long(k % #Long) = NaN() : Next      ; ausgefallene Sekunden bleiben leer
+  Next
+  *d\last = now
+  For k = 1 To #Last : *d\at(k - 1) = *d\at(k) : Next : *d\at(#Last) = at
   *d\count = #Last + 1
   For k = 1 To #Last : *d\label(k - 1) = *d\label(k) : Next
   *d\label(#Last) = label
@@ -478,7 +538,65 @@ EndProcedure
 
 ; gerundet wie in der alten Fassung, das ist im Kasten unter der Maus zu sehen
 Procedure DataPut(*d.CHARTDATA, series, value.d, decimals = 1)
-  If series <= ArraySize(*d\s()) : *d\s(series)\v(#Last) = ValD(StrD(value, decimals)) : EndIf
+  Protected k = *d\last % #Long
+  If series > ArraySize(*d\s()) : ProcedureReturn : EndIf
+  value = ValD(StrD(value, decimals)) : *d\s(series)\v(#Last) = value
+  If IsNaN(*d\s(series)\long(k)) Or value > *d\s(series)\long(k) : *d\s(series)\long(k) = value : EndIf      ; zwei Messungen in einer Sekunde: die höhere
+EndProcedure
+
+; der lange Verlauf für ein Diagramm. Jede Stelle steht für mehrere Sekunden und zeigt deren höchsten Wert, so geht keine kurze Spitze verloren
+Procedure SpanBuild(*from.CHARTDATA, *to.CHARTDATA, minutes)
+  Protected wide = 2, marks = 60, n, i, k, t.q, a.q, b.q, first.q, v.f, best.f, now.q = HistoryNow()
+  If minutes >= 60 : wide = 20 : marks = 600 : ElseIf minutes >= 15 : wide = 5 : marks = 180 : EndIf
+  n = minutes * 60 / wide
+  *to\title = *from\title : *to\suffix = *from\suffix + "  ·  " + Str(minutes) + " min" : *to\maximum = *from\maximum
+  *to\count = n * Bool(*from\count > 0) : *to\wide = wide : *to\marks = marks : *to\last = *from\last
+  If ArraySize(*to\label()) <> n - 1 : ReDim *to\label(n - 1) : ReDim *to\at(n - 1) : EndIf
+  If ArraySize(*to\s()) <> ArraySize(*from\s()) : ReDim *to\s(ArraySize(*from\s())) : EndIf
+  For i = 0 To ArraySize(*from\s())
+    *to\s(i)\name = *from\s(i)\name : *to\s(i)\color = *from\s(i)\color : *to\s(i)\hidden = *from\s(i)\hidden
+    If ArraySize(*to\s(i)\v()) <> n - 1 : ReDim *to\s(i)\v(n - 1) : EndIf
+  Next
+  first = ((now + gWall) / wide - n + 1) * wide      ; Uhrzeit der ersten Stelle, auf runden Sekunden
+  For k = 0 To n - 1
+    *to\at(k) = first + k * wide : *to\label(k) = ""
+    If *to\at(k) % marks = 0 : *to\label(k) = FormatDate("%hh:%ii", *to\at(k)) : EndIf
+    a = *to\at(k) - gWall : b = a + wide - 1
+    If b > *from\last : b = *from\last : EndIf : If a <= *from\last - #Long : a = *from\last - #Long + 1 : EndIf : If a < 1 : a = 1 : EndIf
+    For i = 0 To ArraySize(*from\s())
+      best = NaN()
+      If ArraySize(*from\s(i)\long()) = #Long - 1
+        For t = a To b
+          v = *from\s(i)\long(t % #Long) : If IsNaN(v) = 0 : If IsNaN(best) Or v > best : best = v : EndIf : EndIf
+        Next
+      EndIf
+      *to\s(i)\v(k) = best
+    Next
+  Next
+EndProcedure
+
+; die Uhrzeit eines Werts. Im langen Verlauf ist es die Sekunde, in der er am höchsten war
+Procedure.q PointTime(*c.CHART, series, k)
+  Protected t.q, best.q, *f.CHARTDATA = *c\from, v.f, most.f = -1
+  best = *c\d\at(k)
+  If *c\d\wide = 0 Or *f = 0 : ProcedureReturn best : EndIf
+  If series > ArraySize(*f\s()) Or ArraySize(*f\s(series)\long()) < #Long - 1 : ProcedureReturn best : EndIf
+  For t = *c\d\at(k) - gWall To *c\d\at(k) - gWall + *c\d\wide - 1
+    If t > 0 And t <= *f\last And t > *f\last - #Long
+      v = *f\s(series)\long(t % #Long) : If IsNaN(v) = 0 And v > most : most = v : best = t + gWall : EndIf
+    EndIf
+  Next
+  ProcedureReturn best
+EndProcedure
+
+; was das Diagramm zeigt: die letzte Minute, wie sie ist, oder einen längeren Verlauf
+Procedure ChartData(*c.CHART)
+  If *c\from = 0 : ProcedureReturn : EndIf
+  If gSpan > 1 : SpanBuild(*c\from, *c\view, gSpan) : *c\d = *c\view : Else : *c\d = *c\from : EndIf
+EndProcedure
+
+Procedure ChartFrom(*c.CHART, *d.CHARTDATA)
+  *c\from = *d : ChartData(*c)
 EndProcedure
 
 Procedure.l SeriesColor(*s.SERIES)
@@ -622,6 +740,12 @@ Procedure PaintCurve(*c.CHART, *s.SERIES, count, glow = 0)
       If gHand : y(i) + Jit(0.5 + 0.3 * gHand) : EndIf      ; mit der Hand gezogen
     EndIf
   Next
+  If count > #Last + 1                    ; so dicht liegen die Stellen, dass es keine Bögen braucht
+    For i = 0 To count - 1
+      If ok(i) = 0 : run = 0 : ElseIf run : AUI::PathLine(x(i), y(i)) : Else : AUI::PathMove(x(i), y(i)) : run = 1 : EndIf
+    Next
+    count = 0
+  EndIf
   For i = 0 To count - 1
     If ok(i) = 0 : run = 0 : Continue : EndIf
     a = i : If i And ok(i - 1) : a = i - 1 : EndIf
@@ -662,6 +786,7 @@ EndProcedure
 Procedure PaintTip(*c.CHART, x.f, y.f, ox.f, oy.f, w.f, h.f)
   Protected *d.CHARTDATA = *c\d, i, n, title.s = *d\label(*c\hot), tw.f, high.f, bx.f, by.f, size.f, ax, ay, white.l = RGB(255, 255, 255), back.l = RGBA(0, 0, 0, 204)
   Protected Dim item.s(ArraySize(*d\s())), Dim tint.l(ArraySize(*d\s())), v.d = *d\s(*c\hotSeries)\v(*c\hot)
+  If *c\kind = #Chart_Line And title = "" Or *d\wide : If *d\at(*c\hot) : title = FormatDate("%hh:%ii:%ss", PointTime(*c, *c\hotSeries, *c\hot)) : EndIf : EndIf
   For i = 0 To ArraySize(*d\s())
     If i = *c\hotSeries Or (*c\kind = #Chart_Line And *d\s(i)\hidden = 0 And *d\s(i)\v(*c\hot) = v)
       item(n) = Tr(*d\s(i)\name) + ": " + Number(*d\s(i)\v(*c\hot), 3)
@@ -895,8 +1020,11 @@ Procedure PaintChart(*c.CHART, w.f, h.f)
       If th\ship And blank = 0             ; schmales Diagramm: nur jede zweite, dritte ... Zeitangabe. Nach der Uhrzeit, damit sie beim Wandern bleiben
         most = Round((Wide("00:00:00", 0, 10, gFontChart) + 6 + 16 * Bool(th\ship >= 17)) * (count - 1) / (10 * (*c\right - *c\left)), #PB_Round_Up)
       EndIf
+      If th\ship And *d\wide : most = Round((Wide("00:00", 0, 10, gFontChart) + 6 + 16 * Bool(th\ship >= 17)) * (count - 1) / (*d\marks / *d\wide * (*c\right - *c\left)), #PB_Round_Up) : EndIf
       For k = 0 To count - 1
-        If most > 1 And (Val(StringField(*d\label(k), 2, ":")) * 6 + Val(StringField(*d\label(k), 3, ":")) / 10) % most : Continue : EndIf
+        If *d\wide
+          If most > 1 And *d\at(k) / *d\marks % most : Continue : EndIf
+        ElseIf most > 1 And (Val(StringField(*d\label(k), 2, ":")) * 6 + Val(StringField(*d\label(k), 3, ":")) / 10) % most : Continue : EndIf
         If blank And th\ship >= 17 And k % 10 : Continue : EndIf      ; dort nur wenige Linien, solange die Zeiten fehlen
         If blank Or *d\label(k)
           x = *c\left + (*c\right - *c\left) * k / (count - 1)
@@ -968,7 +1096,7 @@ EndProcedure
 
 ; welcher Balken oder Punkt liegt unter der Maus?
 Procedure ChartHover(*c.CHART, x.f, y.f)
-  Protected *d.CHARTDATA = *c\d, i, k, hot = -1, series, p.f, size.f, best.f = 17, dist.f, px.f, py.f, cell.f
+  Protected *d.CHARTDATA = *c\d, i, k, hot = -1, series, p.f, size.f, best.f = 17 + 60 * Bool(*c\d\wide), dist.f, px.f, py.f, cell.f
   If *d\count And *c\right > *c\left And x >= *c\left - 4 And x <= *c\right + 4 And y >= *c\top - 4 And y <= *c\bottom + 4
     Select *c\kind
       Case #Chart_Line
@@ -1013,6 +1141,7 @@ Procedure ChartToggle(*c.CHART, item)
   Else
     *d\s(item)\hidden = 1 - *d\s(item)\hidden
   EndIf
+  If *c\from And *c\from <> *d : For i = 0 To ArraySize(*d\s()) : *c\from\s(i)\hidden = *d\s(i)\hidden : Next : EndIf
   *c\hot = -1
   AUI::CustomRedraw(*c\handle)
 EndProcedure
@@ -1066,7 +1195,8 @@ EndProcedure
 
 ; neue Werte: neu zeichnen, und ein Screenreader erfährt den letzten Stand
 Procedure ChartUpdate(*c.CHART)
-  Protected *d.CHARTDATA = *c\d, i, k, text.s = Tr(*d\title) + *d\suffix, count = *d\count
+  Protected *d.CHARTDATA, i, k, text.s, count
+  ChartData(*c) : *d = *c\d : text = Tr(*d\title) + *d\suffix : count = *d\count
   If *c\hot >= count : *c\hot = -1 : EndIf
   If *c\kind = #Chart_Line
     If *c\hot >= 0 And IsNaN(*d\s(*c\hotSeries)\v(*c\hot)) : *c\hot = -1 : EndIf

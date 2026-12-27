@@ -22,6 +22,10 @@ Procedure.s SettingsText()
   text = "[General]" + #CRLF$ + "Language = " + StringField("en,de", gGerman + 1, ",") + #CRLF$
   text + "Theme = " + gThemes(gThemeIndex)\name + #CRLF$ + "Zoom = " + Str(gZoom) + #CRLF$
   text + "LikeTaskManager = " + Str(gLikeTm) + #CRLF$ + "AlwaysOnTop = " + Str(gOnTop) + #CRLF$ + "NotificationArea = " + Str(gTrayWanted) + #CRLF$
+  text + #CRLF$ + "[Charts]" + #CRLF$ + "Minutes = " + Str(gSpan) + #CRLF$
+  text + #CRLF$ + "[Alerts]" + #CRLF$ + "Cpu = " + Str(gAlertCpu) + #CRLF$ + "CpuPercent = " + Str(gAlertCpuAt) + #CRLF$ + "CpuSeconds = " + Str(gAlertCpuFor) + #CRLF$
+  text + "Memory = " + Str(gAlertMem) + #CRLF$ + "MemoryPercent = " + Str(gAlertMemAt) + #CRLF$
+  text + "Drive = " + Str(gAlertDrive) + #CRLF$ + "DriveFreePercent = " + Str(gAlertFree) + #CRLF$
   text + #CRLF$ + "[Window]" + #CRLF$ + "Left = " + Str(place\rcNormalPosition\left) + #CRLF$ + "Top = " + Str(place\rcNormalPosition\top) + #CRLF$
   text + "Width = " + Str(place\rcNormalPosition\right - place\rcNormalPosition\left) + #CRLF$
   text + "Height = " + Str(place\rcNormalPosition\bottom - place\rcNormalPosition\top) + #CRLF$ + "Maximized = " + Str(big) + #CRLF$
@@ -69,6 +73,15 @@ Procedure SettingsLoad()
   For i = 1 To #Zooms : If Val(StringField(#ZoomSteps, i, ",")) = v : gPlaceZoom = v : Break : EndIf : Next
   gLikeTm = Bool(ReadPreferenceLong("LikeTaskManager", gLikeTm)) : gOnTop = Bool(ReadPreferenceLong("AlwaysOnTop", gOnTop))
   gTrayWanted = Bool(ReadPreferenceLong("NotificationArea", gTrayWanted))
+  PreferenceGroup("Charts")
+  v = ReadPreferenceLong("Minutes", 1)
+  For i = 1 To 4 : If Val(StringField(#Spans, i, ",")) = v : gSpan = v : Break : EndIf : Next
+  PreferenceGroup("Alerts")
+  gAlertCpu = Bool(ReadPreferenceLong("Cpu", gAlertCpu)) : gAlertMem = Bool(ReadPreferenceLong("Memory", gAlertMem)) : gAlertDrive = Bool(ReadPreferenceLong("Drive", gAlertDrive))
+  v = ReadPreferenceLong("CpuPercent", gAlertCpuAt) : If v >= 10 And v <= 100 : gAlertCpuAt = v : EndIf
+  v = ReadPreferenceLong("CpuSeconds", gAlertCpuFor) : If v >= 5 And v <= 3000 : gAlertCpuFor = v : EndIf
+  v = ReadPreferenceLong("MemoryPercent", gAlertMemAt) : If v >= 10 And v <= 100 : gAlertMemAt = v : EndIf
+  v = ReadPreferenceLong("DriveFreePercent", gAlertFree) : If v >= 1 And v <= 90 : gAlertFree = v : EndIf
   PreferenceGroup("Window")
   With gPlaceSaved\rcNormalPosition
     \left = ReadPreferenceLong("Left", 0) : \top = ReadPreferenceLong("Top", 0)

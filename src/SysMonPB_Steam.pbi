@@ -535,9 +535,7 @@ Procedure SteamPanelSet(x, y, w, h)
   SetRect_(@gArea(3), x, y, x + w, y + h)
   x + #Rim : y + #Rim : w - 2 * #Rim : h - 2 * #Rim : top = y + 2 + th\tab
   PlaceControl(gPanel, x, y, w, h)
-  PlaceControl(gDisk\handle, x + 1, top, w - 2, h - 3 - th\tab)
-  PlaceControl(gInfo, x + 1, top, w - 2, h - 3 - th\tab)
-  PlaceControl(gClocks\handle, x + 1, top, w - 2, h - 3 - th\tab)
+  PlaceTabs(x + 1, top, w - 2, h - 3 - th\tab)
 EndProcedure
 
 Procedure SteamTableSet(x, y, w, h)
@@ -667,7 +665,7 @@ Procedure SteamShow(on)
   If gSteamShown <> on
     gSteamShown = on
     ShowControl(gSteamBack, #True) : If on = 0 : PlaceControl(gSteamBack, 0, 0, 1, 1) : AUI::CustomRedraw(gSteamBack) : EndIf      ; ganz verschwindet er in Tidy()
-     ShowControl(gFrame, 1 - on)
+     ShowControl(gFrame, 1 - on) : ShowGpuNow(1 - on)
     For i = 0 To 2 : ShowControl(gDial(i)\handle, on) : Next
     For i = 0 To 1
       ShowControl(gNixie(i)\handle, on) : ShowControl(gNow(3 + i)\value, 1 - on)

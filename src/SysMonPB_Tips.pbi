@@ -523,6 +523,7 @@ Procedure.s TipChart(*c.CHART, x.f, y.f)
       EndIf
     Next
   EndIf
+  gTipSlow = 0
   Select *c
     Case @gCpu : text = Both("CPU load of the last minute, one line per logical processor, the thick or white one is all together.", "CPU-Last der letzten Minute, je logischem Prozessor eine Linie, dazu eine für alle zusammen.")
       If gSelPid >= 0 : text = Both("CPU load of the chosen process in the last minute, in percent of the whole computer.", "CPU-Last des gewählten Prozesses in der letzten Minute, in Prozent des ganzen Rechners.") : EndIf
@@ -531,8 +532,19 @@ Procedure.s TipChart(*c.CHART, x.f, y.f)
     Case @gNet : text = Both("Network traffic of the last minute, all adapters together.", "Netzwerk der letzten Minute, alle Karten zusammen.")
       If gSelPid >= 0 : text = Both("What the chosen process has read and written in the last minute.", "Was der gewählte Prozess in der letzten Minute gelesen und geschrieben hat.") : EndIf
     Case @gDisk : text = Both("Used and free space of every drive in GB.", "Belegter und freier Platz jedes Laufwerks in GB.")
+    Case @gAct : text = Both("How busy every drive was in the last minute: the share of time in which it was reading or writing.", "Wie beschäftigt jedes Laufwerk in der letzten Minute war: Anteil der Zeit, in der es gelesen oder geschrieben hat.")
+      If *gLast
+        ForEach *gLast\drives()
+          If *gLast\drives()\active >= 0 : text + "|" + Left(*gLast\drives()\name, 2) + " " + Num(*gLast\drives()\active, 0) + Both("%", " %") + ", " + Rate(*gLast\drives()\read) + " " + Tr("read") + ", " + Rate(*gLast\drives()\write) + " " + Tr("written") : EndIf
+        Next
+      EndIf
+    Case @gGpu : text = Both("GPU load of the last minute. As in Task Manager it is the busiest unit of the card that counts, 3D or video for example.", "GPU-Last der letzten Minute. Wie im Task-Manager zählt die am stärksten belegte Einheit der Karte, zum Beispiel 3D oder Video.")
     Default : text = Both("Current clock of every logical processor in MHz.", "Takt jedes logischen Prozessors in MHz.")
   EndSelect
+  If *d\wide
+    text = ReplaceString(ReplaceString(ReplaceString(text, "in der letzten Minute", "in den letzten " + Str(gSpan) + " Minuten"), "last minute", "last " + Str(gSpan) + " minutes"), "letzten Minute", "letzten " + Str(gSpan) + " Minuten")
+    text + Both("|Each point is the highest value of ", "|Jeder Punkt ist der höchste Wert aus ") + Str(*d\wide) + Both(" seconds.", " Sekunden.")
+  EndIf
   ProcedureReturn text + Both("|Point at a line or bar for its value.", "|Auf eine Linie oder einen Balken zeigen: der Wert dazu.") + menu
 EndProcedure
 
@@ -598,6 +610,8 @@ Procedure.s TipTab(index)
   Select index
     Case 0 : ProcedureReturn Both("Used and free space of every drive.", "Belegter und freier Platz jedes Laufwerks.")
     Case 1 : ProcedureReturn Both("All about the CPU: model, cores, clock, load, temperature and caches.", "Alles über den Prozessor: Modell, Kerne, Takt, Last, Temperatur und Caches.")
+    Case 3 : ProcedureReturn Both("How busy every drive is, and what it reads and writes.", "Wie beschäftigt jedes Laufwerk ist und was es liest und schreibt.")
+    Case 4 : ProcedureReturn Both("Load of every graphics card.", "Last jeder Grafikkarte.")
   EndSelect
   ProcedureReturn Both("Current clock of every logical processor as bars.", "Takt jedes logischen Prozessors als Balken.")
 EndProcedure
@@ -609,6 +623,7 @@ Procedure.s TipNow(index)
     Case 1 : ProcedureReturn Both("Physical memory in use, below it the installed and the free one.", "Belegter Arbeitsspeicher, darunter der eingebaute und der freie.")
     Case 2 : ProcedureReturn Both("Network, all adapters together: ↓ received and ↑ sent per second, below it the total since Windows was started.", "Netzwerk, alle Karten zusammen: ↓ empfangen und ↑ gesendet je Sekunde, darunter die Summe seit dem Start von Windows.")
     Case 3 : ProcedureReturn TipProcs() + Both("|Below it all threads and handles.", "|Darunter alle Threads und Handles.")
+    Case 5 : ProcedureReturn Both("Load of the graphics card, with more than one that of the busiest.|Its history is in the tab GPU below.", "Last der Grafikkarte, bei mehreren die der am stärksten belegten.|Den Verlauf zeigt unten der Reiter GPU.")
   EndSelect
   ProcedureReturn TipUp()
 EndProcedure
@@ -638,7 +653,7 @@ Procedure.s TipAt(x, y)
   If TipIn(gHudSwitch, x, y)
     Select Int((x - gPlace()\x) * 3 / gPlace()\w)
       Case 0 : ProcedureReturn Both("Centre of the display: core radar, system checks and the tabs.", "Mitte des Displays: Kernradar, Systemprüfung und die Reiter.")
-      Case 1 : ProcedureReturn Both("Centre of the display: the charts of the last minute for CPU, memory and network.", "Mitte des Displays: die Diagramme der letzten Minute für CPU, Speicher und Netzwerk.")
+      Case 1 : ProcedureReturn Both("Centre of the display: the charts for CPU, memory and network.", "Mitte des Displays: die Diagramme für CPU, Speicher und Netzwerk.")
     EndSelect
     ProcedureReturn Both("Centre of the display: the large process table with all columns.", "Mitte des Displays: die große Prozesstabelle mit allen Spalten.")
   EndIf
@@ -646,13 +661,15 @@ Procedure.s TipAt(x, y)
   If TipIn(gCores, x, y) And th\ship : text = TipCore(x - gPlace()\x, y - gPlace()\y) : If text : ProcedureReturn text : EndIf : EndIf      ; dazwischen kann ein anderes Teil liegen
   If TipIn(gInfo, x, y) : ProcedureReturn TipInfo(y - gPlace()\y) : EndIf
   If TipIn(gDisk\handle, x, y) : ProcedureReturn TipChart(@gDisk, x - gPlace()\x, y - gPlace()\y) : EndIf
+  If TipIn(gAct\handle, x, y) : ProcedureReturn TipChart(@gAct, x - gPlace()\x, y - gPlace()\y) : EndIf
+  If TipIn(gGpu\handle, x, y) : ProcedureReturn TipChart(@gGpu, x - gPlace()\x, y - gPlace()\y) : EndIf
   If TipIn(gClocks\handle, x, y) : ProcedureReturn TipChart(@gClocks, x - gPlace()\x, y - gPlace()\y) : EndIf
   If TipIn(gCpu\handle, x, y) : ProcedureReturn TipChart(@gCpu, x - gPlace()\x, y - gPlace()\y) : EndIf
   If TipIn(gMem\handle, x, y) : ProcedureReturn TipChart(@gMem, x - gPlace()\x, y - gPlace()\y) : EndIf
   If TipIn(gNet\handle, x, y) : ProcedureReturn TipChart(@gNet, x - gPlace()\x, y - gPlace()\y) : EndIf
   If TipIn(gPanel, x, y)
     tx = x - gPlace()\x : ty = y - gPlace()\y
-    For i = 0 To 2 : If ty < th\tab + 2 And tx >= gTabX(i) And tx < gTabX(i + 1) - 2 : ProcedureReturn TipTab(i) : EndIf : Next
+    For i = 0 To gTabs - 1 : If ty < th\tab + 2 And tx >= gTabX(i) And tx < gTabX(i + 1) - 2 : ProcedureReturn TipTab(i) : EndIf : Next
     ProcedureReturn ""
   EndIf
   If TipIn(gPick, x, y) : ProcedureReturn Both("What the charts show: the whole computer or the process picked in the table.", "Was die Diagramme zeigen: den ganzen Rechner oder den Prozess, der in der Tabelle gewählt ist.") : EndIf
@@ -667,7 +684,7 @@ Procedure.s TipAt(x, y)
     For i = 0 To 2 : If TipIn(gDial(i)\handle, x, y) : If i = 2 : ProcedureReturn TipNow(2) + Both("|Two hands on a logarithmic scale.", "|Zwei Zeiger auf einer logarithmischen Skala.") : EndIf : ProcedureReturn TipNow(i) : EndIf : Next
     For i = 0 To 1 : If TipIn(gNixie(i)\handle, x, y) : ProcedureReturn TipNow(3 + i) + Both("|Shown by nixie tubes.", "|Angezeigt von Nixie-Röhren.") : EndIf : Next
   EndIf
-  For i = 0 To 4                          ; Beschriftung, Wert, Balken und Zeile darunter gehören zusammen
+  For i = 0 To 5                          ; Beschriftung, Wert, Balken und Zeile darunter gehören zusammen
     If TipIn(gNow(i)\caption, x, y) Or TipIn(gNow(i)\value, x, y) Or TipIn(gNow(i)\bar, x, y) Or TipIn(gNow(i)\note, x, y) : ProcedureReturn TipNow(i) : EndIf
   Next
   If th\steam
@@ -725,7 +742,7 @@ EndProcedure
 
 ; die Einträge von oben nach unten, "-" ist ein Trennstrich, ">" davor öffnet ein Untermenü
 Procedure.s MenuCodes(menu)
-  Protected i, text.s, common.s = "refresh,print,-,find,reset,-,liketm,ontop,tray,>language,>zoom,admin"
+  Protected i, text.s, common.s = "refresh,print,csv,-,find,reset,-,liketm,>span,>alerts,ontop,tray,>language,>zoom,admin"
   Select menu
     Case gThemeMenu
       For i = 0 To #FirstSteam - 1 : text + "t" + Str(i) + "," : Next : text + "-"
@@ -745,6 +762,8 @@ EndProcedure
 Procedure.s SubCodes(parent.s)
   Protected i, text.s
   If parent = ">language" : ProcedureReturn "english,german" : EndIf
+  If parent = ">span" : ProcedureReturn "s1,s5,s15,s60" : EndIf
+  If parent = ">alerts" : ProcedureReturn "alertcpu,alertmem,alertdrive" : EndIf
   If parent = ">zoom"
     text = "zoomin,zoomout,-"
     For i = 1 To CountString(#ZoomSteps, ",") + 1 : text + ",z" + StringField(#ZoomSteps, i, ",") : Next
@@ -844,6 +863,14 @@ Procedure.s TipMenu(code.s)
     Case "endtree" : ProcedureReturn Both("Ends the process and every process it started. You are asked first.", "Beendet den Prozess und alle, die er gestartet hat. Vorher wird gefragt.")
     Case "refresh" : ProcedureReturn Both("Clears the charts and takes a new reading at once.", "Leert die Diagramme und misst sofort neu.")
     Case "print" : ProcedureReturn Both("Prints the charts, the CPU data and the process table. You choose the printer first.", "Druckt die Diagramme, die Prozessordaten und die Prozesstabelle. Vorher wählt man den Drucker.")
+    Case "csv" : ProcedureReturn Both("Saves the readings of up to the last hour as a table for Excel, one row per second.|If the charts show a process, its values are included.", "Speichert die Messwerte von höchstens der letzten Stunde als Tabelle für Excel, eine Zeile je Sekunde.|Zeigen die Diagramme einen Prozess, sind seine Werte dabei.")
+    Case ">span" : ProcedureReturn Both("How far back the charts go. The readings of the last hour are always kept, whatever is chosen here.", "Wie weit die Diagramme zurückreichen. Die Werte der letzten Stunde bleiben immer erhalten, egal was hier gewählt ist.")
+    Case "s1" : ProcedureReturn Both("The last 60 readings, one per second.", "Die letzten 60 Messwerte, einer je Sekunde.")
+    Case "s5", "s15", "s60" : ProcedureReturn Both("Each point is the highest value of ", "Jeder Punkt ist der höchste Wert aus ") + StringField("2,5,20", 1 + Bool(code = "s15") + 2 * Bool(code = "s60"), ",") + Both(" seconds. Short peaks stay visible that way, pointing at one shows when it was.", " Sekunden. So bleiben kurze Spitzen sichtbar, und zeigt man auf eine, steht dort ihre Uhrzeit.")
+    Case ">alerts" : ProcedureReturn Both("When SysMonPB reports something by itself, next to the clock and in the line at the top. While the window is minimized, the icon next to the clock flashes too.|The limits are in SysMonPB.ini.", "Wann sich SysMonPB von selbst meldet, neben der Uhr und in der Zeile oben. Solange das Fenster minimiert ist, blinkt auch das Symbol neben der Uhr.|Die Grenzwerte stehen in SysMonPB.ini.")
+    Case "alertcpu" : ProcedureReturn Both("Reports lasting load, not every short peak, and names the process that uses the most.", "Meldet anhaltende Last, nicht jede kurze Spitze, und nennt den Prozess, der am meisten braucht.")
+    Case "alertmem" : ProcedureReturn Both("Reports when the physical memory is almost full.", "Meldet, wenn der Arbeitsspeicher fast voll ist.")
+    Case "alertdrive" : ProcedureReturn Both("Reports once per drive when there is little space left. Only built-in drives count.", "Meldet sich einmal je Laufwerk, wenn der Platz knapp wird. Es zählen nur eingebaute Laufwerke.")
     Case "find" : ProcedureReturn Both("Opens a field above the table for a name or a process number.", "Öffnet über der Tabelle ein Feld für einen Namen oder eine Prozessnummer.")
     Case "reset" : ProcedureReturn Both("Gives all columns of the table their usual width again.", "Gibt allen Spalten der Tabelle wieder die übliche Breite.")
     Case "liketm" : ProcedureReturn Tr("On: CPU and memory are counted the way Task Manager does it.|CPU: takes the clock speed into account, turbo raises the value.|Memory: private working set, only what really is in RAM.||Off: CPU is the share of time the processor is busy.|Memory is everything a process has committed for itself, paged out or not.||Switching restarts the charts.")

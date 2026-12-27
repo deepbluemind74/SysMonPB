@@ -15,6 +15,14 @@ Structure sysmon_drive
   kind.s          ; fixed, removable, network
   total.q         ; bytes
   free.q          ; bytes available to this user
+  active.d        ; percent of the time it was busy since the last call, -1 = not known
+  read.d          ; bytes a second
+  write.d
+EndStructure
+
+Structure sysmon_gpu
+  name.s
+  load.d          ; percent, its busiest engine as in the Task Manager
 EndStructure
 
 Structure sysmon_cpu
@@ -89,6 +97,7 @@ Structure sysmon_stats
   List temps.sysmon_temp()     ; the ACPI thermal zones Windows reports
   List procs.sysmon_proc()     ; every process but the idle one, by pid
   List drives.sysmon_drive()
+  List gpus.sysmon_gpu()       ; empty when Windows does not count it
 EndStructure
 
 ; Sysmon_Kill: end a process and every process it started
@@ -249,6 +258,8 @@ Global _gSysmonVendor.s, _gSysmonIdent.s, _gSysmonFamily.i, _gSysmonModel.i, _gS
 Global _gSysmonMicrocode.s, _gSysmonInstructions.s
 Global NewList _gSysmonCaches.sysmon_cache()
 
+XIncludeFile "SysMonPB_Devices.pbi"
+
 ; the API functions, looked up once (all present since Windows 7)
 Procedure _SysmonInit()
   Protected k, ip
@@ -383,6 +394,7 @@ Procedure _SysmonInit()
       Add(_gSysmonPdhQuery, "\Processor Information(*)\% Processor Utility", 0, @_gSysmonPdhUtil)
       Add(_gSysmonPdhQuery, "\Thermal Zone Information(*)\High Precision Temperature", 0, @_gSysmonPdhTempHP)
       Add(_gSysmonPdhQuery, "\Thermal Zone Information(*)\Temperature", 0, @_gSysmonPdhTemp)
+      If Add(_gSysmonPdhQuery, "\GPU Engine(*)\Utilization Percentage", 0, @_gSysmonPdhGpu) : _gSysmonPdhGpu = 0 : EndIf
       Collect(_gSysmonPdhQuery)                         ; the first sample: rates need two
     EndIf
   EndIf
@@ -704,6 +716,7 @@ Procedure _SysmonDrives(*out.sysmon_stats)
     *out\drives()\kind = kindName
     *out\drives()\total = total
     *out\drives()\free = free
+    _SysmonDiskActivity(*out)
   Wend
   SetErrorMode_(mode)
 EndProcedure
@@ -746,6 +759,7 @@ Procedure Sysmon_Read(*out.sysmon_stats)
   *out\util = *out\cpu                    ; until the counter says better
   _SysmonCpus(*out)
   _SysmonCpuDetails(*out)
+  _SysmonGpuLoad(*out)
   _SysmonProcs(*out)
 
   ; network: the change since the oldest reading of the last few seconds
@@ -788,9 +802,8 @@ Procedure Sysmon_Read(*out.sysmon_stats)
     *out\commitlimit = perf\CommitLimit * perf\PageSize
   EndIf
   If GetTickCount64 : *out\uptime = GetTickCount64() / 1000 : EndIf
+  _SysmonDrives(*out)
   UnlockMutex(_gSysmonLock)
-
-  _SysmonDrives(*out)                    ; no shared state: outside the lock
 EndProcedure
 
 ; ---------------------------------------------------------------- ending a process tree

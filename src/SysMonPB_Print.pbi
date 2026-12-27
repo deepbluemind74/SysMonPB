@@ -36,6 +36,8 @@ Procedure PanelChart(panel)
   EndSelect
   If gTab = 0 : ProcedureReturn @gDisk : EndIf
   If gTab = 2 : ProcedureReturn @gClocks : EndIf
+  If gTab = 3 : ProcedureReturn @gAct : EndIf
+  If gTab = 4 : ProcedureReturn @gGpu : EndIf
   ProcedureReturn 0
 EndProcedure
 
@@ -67,32 +69,39 @@ Procedure CopyPanel(panel)
   ShowStatus("Picture copied.")
 EndProcedure
 
-Procedure SavePanel(panel)
-  Protected image = PanelImage(panel), dialog.OPENFILENAME, file.s = Space(2048), name.s = PanelTitle(panel), i, format = #PB_ImagePlugin_PNG, ok, filter.s, *filter
-  If image = 0 : ShowStatus("The picture could not be made.") : ProcedureReturn : EndIf
+; fragt nach einem Dateinamen, die Uhrzeit steht schon darin. filter wie "PNG (*.png)|*.png|". Ausgabe: "" = abgebrochen, in *index der gewählte Eintrag
+Procedure.s AskFile(name.s, filter.s, extension.s, *index.Integer)
+  Protected dialog.OPENFILENAME, file.s = Space(2048), i, *filter
   For i = 1 To 9 : name = ReplaceString(name, Mid("\/:*?<>|" + Chr(34), i, 1), "-") : Next
   PokeS(@file, RemoveString(name, ",") + FormatDate(" %yyyy-%mm-%dd %hh-%ii-%ss", Date()), 2000)
-  filter = "PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg|BMP (*.bmp)|*.bmp|"
-  *filter = AllocateMemory((Len(filter) + 2) * SizeOf(Character))
+  *filter = AllocateMemory((Len(filter) + 2) * SizeOf(Character)) : If *filter = 0 : ProcedureReturn "" : EndIf
   PokeS(*filter, filter)
   For i = 0 To Len(filter) - 1            ; Windows trennt die Einträge mit einem Nullzeichen
     If PeekC(*filter + i * SizeOf(Character)) = '|' : PokeC(*filter + i * SizeOf(Character), 0) : EndIf
   Next
   dialog\lStructSize = SizeOf(OPENFILENAME) : dialog\hwndOwner = WindowID(#Win)
-  dialog\lpstrFilter = *filter : dialog\nFilterIndex = 1 : dialog\lpstrFile = @file : dialog\nMaxFile = 2048 : dialog\lpstrDefExt = @"png"
+  dialog\lpstrFilter = *filter : dialog\nFilterIndex = 1 : dialog\lpstrFile = @file : dialog\nMaxFile = 2048 : dialog\lpstrDefExt = @extension
   dialog\Flags = #OFN_OVERWRITEPROMPT | #OFN_PATHMUSTEXIST | #OFN_HIDEREADONLY | #OFN_NOCHANGEDIR | #OFN_EXPLORER
-  If GetSaveFileName_(@dialog)
-    file = PeekS(@file)
+  i = GetSaveFileName_(@dialog) : *index\i = dialog\nFilterIndex
+  FreeMemory(*filter)
+  If i = 0 : ProcedureReturn "" : EndIf
+  ProcedureReturn PeekS(@file)
+EndProcedure
+
+Procedure SavePanel(panel)
+  Protected image = PanelImage(panel), file.s, index, format = #PB_ImagePlugin_PNG, ok
+  If image = 0 : ShowStatus("The picture could not be made.") : ProcedureReturn : EndIf
+  file = AskFile(PanelTitle(panel), "PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg|BMP (*.bmp)|*.bmp|", "png", @index)
+  If file
     Select LCase(GetExtensionPart(file))
       Case "jpg", "jpeg" : format = #PB_ImagePlugin_JPEG
       Case "bmp" : format = #PB_ImagePlugin_BMP
       Case "png"
-      Default : If dialog\nFilterIndex = 2 : format = #PB_ImagePlugin_JPEG : ElseIf dialog\nFilterIndex = 3 : format = #PB_ImagePlugin_BMP : EndIf
+      Default : If index = 2 : format = #PB_ImagePlugin_JPEG : ElseIf index = 3 : format = #PB_ImagePlugin_BMP : EndIf
     EndSelect
     If format = #PB_ImagePlugin_JPEG : ok = SaveImage(image, file, format, 9) : Else : ok = SaveImage(image, file, format) : EndIf
     If ok : ShowStatus(Tr("Picture saved: ") + file) : Else : ShowStatus(Tr("Could not be saved: ") + file) : EndIf
   EndIf
-  FreeMemory(*filter)
   FreeImage(image)
 EndProcedure
 
@@ -189,22 +198,26 @@ EndProcedure
 
 ; die erste Seite: die Werte von oben, alle Diagramme und der Prozessor
 Procedure PrintOverview(pages)
-  Protected w.d = VectorOutputWidth() - 2 * #Margin, y.d = PrintHead(Tr("System monitor"), 1, pages), i, cell.d = w / 5, high.d, room.d
-  Protected columns = 2, column, line, Dim *c.CHART(4)
+  Protected w.d = VectorOutputWidth() - 2 * #Margin, y.d = PrintHead(Tr("System monitor"), 1, pages), i, n = 4 + Bool(gTabs > 4), cell.d = w / (n + 1), high.d, room.d, x.d
+  Protected columns = 2, column, line, Dim *c.CHART(6)
   If VectorOutputWidth() > VectorOutputHeight() : columns = 3 : EndIf
-  For i = 0 To 4
-    PrintText(#Margin + i * cell, y, cell - 2, 2.8, AUI::ControlGetText(gNow(i)\caption), gPrintFont, 0)
-    PrintText(#Margin + i * cell, y + 3.6, cell - 2, 3.4, AUI::ControlGetText(gNow(i)\value), gPrintBold, 0)
-    PrintText(#Margin + i * cell, y + 8.4, cell - 2, 2.4, AUI::ControlGetText(gNow(i)\note), gPrintFont, 0)
+  x = #Margin
+  For i = 0 To n
+    If n > 4 : cell = w * Val(StringField("86,100,130,108,60,86", i + 1, ",")) / 570 : EndIf      ; mit GPU: jede Spalte so breit, wie sie es braucht
+    PrintText(x, y, cell - 2, 2.8, AUI::ControlGetText(gNow(i)\caption), gPrintFont, 0)
+    PrintText(x, y + 3.6, cell - 2, 3.4, AUI::ControlGetText(gNow(i)\value), gPrintBold, 0)
+    PrintText(x, y + 8.4, cell - 2, 2.4, AUI::ControlGetText(gNow(i)\note), gPrintFont, 0)
+    x + cell
   Next
   y + 15
-  *c(0) = @gCpu : *c(1) = @gMem : *c(2) = @gNet : *c(3) = @gDisk : *c(4) = @gClocks
+  *c(0) = @gCpu : *c(1) = @gMem : *c(2) = @gNet : *c(3) = @gDisk : *c(4) = @gClocks : *c(5) = @gAct : *c(6) = @gGpu
+  n = 6 + Bool(gTabs > 4)                 ; so viele Diagramme, danach kommt der Prozessor
   cell = (w - (columns - 1) * #Gap) / columns : high = cell * #PrintHeight / #PrintWidth
-  room = (VectorOutputHeight() - #Margin - y + #Gap) / (6 / columns) - #Gap
+  room = (VectorOutputHeight() - #Margin - y + #Gap) / Round((n + 1) / columns, #PB_Round_Up) - #Gap
   If high > room : high = room : EndIf
-  For i = 0 To 5
+  For i = 0 To n
     column = i % columns : line = i / columns
-    If i < 5
+    If i < n
       PrintImage(ChartPicture(*c(i)), #Margin + column * (cell + #Gap), y + line * (high + #Gap), cell, high)
     Else                                  ; sie darf den Rest der Seite nutzen
       PrintProcessor(#Margin + column * (cell + #Gap), y + line * (high + #Gap), cell, VectorOutputHeight() - #Margin - y - line * (high + #Gap))
@@ -247,7 +260,7 @@ Procedure PrintOut()
   Protected ok, pages
   If *gLast = 0 Or PrintRequester() = 0 : ProcedureReturn : EndIf
   If gPrintFont = 0 : gPrintFont = FaceLoad("Segoe UI", 0) : gPrintBold = FaceLoad("Segoe UI", 1) : EndIf
-  ShowDrives(*gLast) : ShowCpuTab(*gLast) : ShowClocks(*gLast)      ; sonst wird nur der sichtbare Reiter fortgeschrieben
+  ShowDrives(*gLast) : ShowCpuTab(*gLast) : ShowClocks(*gLast) : ChartUpdate(@gAct) : ChartUpdate(@gGpu)      ; sonst wird nur der sichtbare Reiter fortgeschrieben
   If StartPrinting(Tr("System monitor"))
     If StartVectorDrawing(PrinterVectorOutput(#PB_Unit_Millimeter))
       pages = 1 + Round(gRowCount / RowsPerPage(), #PB_Round_Up)

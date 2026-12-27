@@ -24,6 +24,7 @@ XIncludeFile "SysMonPB_Look.pbi"
 #MinHeight = 600
 #ZoomSteps = "75,90,100,110,125,150,175,200,250,300"      ; Prozent
 #Zooms = 10
+#Spans = "1,5,15,60"                      ; Minuten, so weit reichen die Diagramme zurück
 #Columns = 9
 #Head = 28                                ; Höhe der Kopfzeile und der Zeilen in der Prozesstabelle
 #Row = 19
@@ -34,6 +35,7 @@ Enumeration #PB_Event_FirstCustomValue
   #Event_Fullscreen                       ; Doppelklick
   #Event_Zoom                             ; Strg und Mausrad
   #Event_Taskbar                          ; der Explorer ist neu gestartet
+  #Event_Balloon                          ; Klick auf eine Warnung neben der Uhr
   #Event_Menu                             ; Rechtsklick neben der Tabelle, EventData() = 1 mit der Tastatur
 EndEnumeration
 
@@ -86,7 +88,14 @@ Structure COMMONMENU
   print.i
   find.i
   reset.i
+  csv.i
   likeTm.i
+  span.i
+  spanStep.i[4]
+  alerts.i
+  alertCpu.i
+  alertMem.i
+  alertDrive.i
   language.i
   zoom.i
   zoomIn.i
@@ -102,14 +111,14 @@ EndStructure
 Global gView, gStatus, gThemeLabel, gTheme, gThemeMenu, gFrame, gPanel, gInfo, gPick, gKill, gTable, gBar
 Global gShade, gYes, gNo, gDialog, gDialogText.s, gDialogPid, gDialogName.s
 Global Dim gThemeItem(#ThemeCount - 1), gThemeIndex
-Global Dim gNow.NOWCOL(4)
+Global Dim gNow.NOWCOL(5)                 ; 5 = GPU, nur in den einfachen Designs
 
-Global gCpu.CHART, gMem.CHART, gNet.CHART, gDisk.CHART, gClocks.CHART
+Global gCpu.CHART, gMem.CHART, gNet.CHART, gDisk.CHART, gClocks.CHART, gAct.CHART, gGpu.CHART
 Global mCpu.CHARTDATA, mMem.CHARTDATA, mNet.CHARTDATA     ; ganzer Rechner, läuft immer mit
 Global pCpu.CHARTDATA, pMem.CHARTDATA, pNet.CHARTDATA     ; gewählter Prozess
-Global dDisk.CHARTDATA, dClocks.CHARTDATA
+Global dDisk.CHARTDATA, dClocks.CHARTDATA, mAct.CHARTDATA, mGpu.CHARTDATA, mTraffic.CHARTDATA      ; mTraffic steht nur in der CSV-Datei
 
-Global gTab, gTabFocus, Dim gTabX.f(3)
+Global gTab, gTabFocus, Dim gTabX.f(5), gTabs = 4      ; Reiter 5 gibt es nur mit einer GPU, deren Last Windows zählt
 Global Dim gRows.PROCROW(0), gRowCount, gSortBy = 2, gSortDown = 1, gHotRow = -1, gTableScroll.SCROLL
 Global gMark = -2                         ; PID der markierten Zeile, -2 = keine
 Global Dim gWidth(#Columns - 1)           ; vom Benutzer gezogene Breite, 0 = die übliche
@@ -124,6 +133,9 @@ Global gAsked.q                           ; wann zuletzt gemessen wurde
 Global *gLast.sysmon_stats, gLeave
 Global gOnTop, gTrayWanted = 1            ; immer im Vordergrund; Symbol neben der Uhr, siehe SysMonPB_Tray.pbi
 Global gTaskbarCreated                    ; so meldet sich ein neu gestarteter Explorer
+Global gAlertCpu = 1, gAlertMem = 1, gAlertDrive = 1, gAlertCpuAt = 90, gAlertCpuFor = 60, gAlertMemAt = 95, gAlertFree = 5      ; siehe SysMonPB_Alerts.pbi
+Global gAlertBlink                        ; eine Warnung kam, während das Fenster minimiert war: Das Symbol neben der Uhr blinkt, bis es wieder offen ist
+Global gAlertText.s                       ; so steht die Warnung in der Zeile oben
 Global gLikeTm                            ; CPU und Speicher so zählen wie der Task-Manager
 Global gStatusText.s = "Asking Windows for the figures..."        ; englisch oder schon übersetzt, siehe ShowStatus()
 Global NewList gInfoRows.INFOROW(), gInfoScroll.SCROLL, gInfoHot = -1
@@ -170,6 +182,24 @@ EndProcedure
 
 Declare ZoomFits(percent)
 Declare ShowZoom()
+
+; der Bereich unten links: Speicherplatz, CPU, Takt, Laufwerke, GPU. In allen Designs liegen sie übereinander
+Procedure PlaceTabs(x, y, w, h)
+  PlaceControl(gDisk\handle, x, y, w, h) : PlaceControl(gInfo, x, y, w, h) : PlaceControl(gClocks\handle, x, y, w, h)
+  PlaceControl(gAct\handle, x, y, w, h) : PlaceControl(gGpu\handle, x, y, w, h)
+EndProcedure
+
+Procedure ShowTabs()
+  ShowControl(gDisk\handle, Bool(gTab = 0 And gTabsHidden = 0)) : ShowControl(gInfo, Bool(gTab = 1 And gTabsHidden = 0))
+  ShowControl(gClocks\handle, Bool(gTab = 2 And gTabsHidden = 0)) : ShowControl(gAct\handle, Bool(gTab = 3 And gTabsHidden = 0))
+  ShowControl(gGpu\handle, Bool(gTab = 4 And gTabsHidden = 0))
+EndProcedure
+
+; die Spalte GPU in der Reihe "Jetzt"
+Procedure ShowGpuNow(on)
+  on = Bool(on And gTabs > 4 And th\steam = 0 And th\ship = 0)
+  ShowControl(gNow(5)\caption, on) : ShowControl(gNow(5)\value, on) : ShowControl(gNow(5)\bar, on) : ShowControl(gNow(5)\note, on)
+EndProcedure
 
 XIncludeFile "SysMonPB_Steam.pbi"
 XIncludeFile "SysMonPB_Ship.pbi"
@@ -290,27 +320,29 @@ EndProcedure
 ; ---------------------------------------------------------------- Reiter
 
 Declare ShowPanel()
+#TabNames = "Disk space,CPU,Clocks,Drives,GPU"
 
 Procedure ShowTab(index)
   gTab = index
-  ShowControl(gDisk\handle, Bool(index = 0 And gTabsHidden = 0))
-  ShowControl(gInfo, Bool(index = 1 And gTabsHidden = 0))
-  ShowControl(gClocks\handle, Bool(index = 2 And gTabsHidden = 0))
-  AUI::ControlSetText(gPanel, Tr(StringField("Disk space,CPU,Clocks", index + 1, ",")) + Tr(", tab ") + Str(index + 1) + Tr(" of 3"))
+  ShowTabs()
+  AUI::ControlSetText(gPanel, Tr(StringField(#TabNames, index + 1, ",")) + Tr(", tab ") + Str(index + 1) + Tr(" of ") + Str(gTabs))
   AUI::CustomRedraw(gPanel)
   ShowPanel()
 EndProcedure
 
 Procedure.l PanelProc(control.i, info.i, event.l, value.l, x.f, y.f)
-  Protected i, left.f = 1, width.f, color.l, text.s
+  Protected i, left.f = 1, width.f, color.l, text.s, pad.f = 26, all.f, size.f = 11
   Select event
     Case AUI::#Custom_Paint
+      For i = 1 To gTabs : all + Wide(Tr(StringField(#TabNames, i, ",")), 0, 11, gFontUi) + 2 : Next
+      If all + gTabs * pad > x - 2 : pad = (x - 2 - all) / gTabs : EndIf      ; schmal: Die Reiter rücken zusammen
+      If pad < 7 : size = 11 * (x - 2 - gTabs * 9) / (all - gTabs * 2) : pad = 7 : EndIf      ; reicht das nicht, wird die Schrift kleiner
       If th\steam : AUI::PaintBox(0, 0, x, y, th\bg, 0, 0) : EndIf
       If gHand = 0 : AUI::PaintBox(0, 0, x, y, th\border, th\radius, Hair()) : EndIf
       AUI::PaintBox(1, Snap(1 + th\tab), x - 2, Hair(), th\border, 0, 0)
-      For i = 0 To 2
-        text = Tr(StringField("Disk space,CPU,Clocks", i + 1, ","))
-        width = Wide(text, 0, 11, gFontUi) + 26 : gTabX(i) = left : color = th\dim
+      For i = 0 To gTabs - 1
+        text = Tr(StringField(#TabNames, i + 1, ","))
+        width = Wide(text, 0, size, gFontUi) + pad : gTabX(i) = left : color = th\dim
         If i = gTab
           color = th\text
           AUI::PaintClip(left, 1, width, th\tab)
@@ -320,24 +352,24 @@ Procedure.l PanelProc(control.i, info.i, event.l, value.l, x.f, y.f)
           If th\ship > 1 And th\ship <> #Ship_Hud : color = ShipHead(left, 1, width, th\tab) : EndIf
           AUI::PaintClip(0, 0, x, y)
         EndIf
-        Put(left + 13, 1 - th\lift, width - 20, 24, text, color, 0, 11, gFontUi)
+        Put(left + pad / 2, 1 - th\lift, width - pad / 2 + 4, 24, text, color, 0, size, gFontUi)
         If i = gTab And AUI::CustomState(control) & AUI::#State_Focused And gTabFocus : AUI::PaintBox(left + 3, 4, width - 6, th\tab - 5, th\focus, 3, Hair()) : EndIf
         left + width + 2
       Next
-      gTabX(3) = left
+      gTabX(gTabs) = left
     Case AUI::#Custom_MouseMove
-      If y < th\tab + 2 And x < gTabX(3) : AUI::CustomSetCursor(control, AUI::#Cursor_Hand) : Else : AUI::CustomSetCursor(control, AUI::#Cursor_Arrow) : EndIf
+      If y < th\tab + 2 And x < gTabX(gTabs) : AUI::CustomSetCursor(control, AUI::#Cursor_Hand) : Else : AUI::CustomSetCursor(control, AUI::#Cursor_Arrow) : EndIf
     Case AUI::#Custom_MouseDown
       gTabFocus = 0
-      For i = 0 To 2
+      For i = 0 To gTabs - 1
         If y < th\tab + 2 And x >= gTabX(i) And x < gTabX(i + 1) - 2 : gClickUsed = 1 : ShowTab(i) : EndIf
       Next
       ProcedureReturn 1
     Case AUI::#Custom_KeyDown
       gTabFocus = 1
       Select value
-        Case #VK_LEFT : ShowTab((gTab + 2) % 3) : ProcedureReturn 1
-        Case #VK_RIGHT : ShowTab((gTab + 1) % 3) : ProcedureReturn 1
+        Case #VK_LEFT : ShowTab((gTab + gTabs - 1) % gTabs) : ProcedureReturn 1
+        Case #VK_RIGHT : ShowTab((gTab + 1) % gTabs) : ProcedureReturn 1
       EndSelect
     Case AUI::#Custom_Menu : ShowPanelMenu(control, value) : ProcedureReturn 1
     Case AUI::#Custom_KeyUp
@@ -743,10 +775,10 @@ Procedure ShowPick()
   Protected who.s = gSelName + " (" + Str(gSelPid) + ")"
   If gSelPid < 0
     SetText(gPick, Tr("System: the whole machine. Pick a process to chart it or end it."))
-    gCpu\d = @mCpu : gMem\d = @mMem : gNet\d = @mNet
+    ChartFrom(@gCpu, @mCpu) : ChartFrom(@gMem, @mMem) : ChartFrom(@gNet, @mNet)
   Else
     SetText(gPick, who)
-    gCpu\d = @pCpu : gMem\d = @pMem : gNet\d = @pNet
+    ChartFrom(@gCpu, @pCpu) : ChartFrom(@gMem, @pMem) : ChartFrom(@gNet, @pNet)
   EndIf
   AUI::ControlEnable(gKill, Bool(gDialog = 0 And gKillThread = 0 And gSelPid >= 0 And Sysmon_Critical(gSelPid, gSelName) = 0))
   AUI::CustomRedraw(gKill)
@@ -863,6 +895,8 @@ Procedure ShowPanel()
     Case 0 : ShowDrives(*gLast)
     Case 1 : ShowCpuTab(*gLast)
     Case 2 : ShowClocks(*gLast)
+    Case 3 : ChartUpdate(@gAct)
+    Case 4 : ChartUpdate(@gGpu)
   EndSelect
 EndProcedure
 
@@ -893,12 +927,15 @@ Procedure ShowProcs(*s.sysmon_stats)
   AUI::CustomRedraw(gTable)
 EndProcedure
 
+Declare Layout()
+
 ; die erste Messung: jetzt ist die Zahl der Prozessoren bekannt
 Procedure FirstReading(*s.sysmon_stats)
   Protected names.s = "All", i
   For i = 0 To ListSize(*s\cpus()) - 1 : names + #LF$ + "CPU " + Str(i) : Next
   DataInit(@mCpu, "CPU load, %", names, #Last + 1, 100)
   mCpu\s(0)\color = -1                    ; "All" in der Schriftfarbe
+  If ListSize(*s\gpus()) : gTabs = 5 : ShowTab(gTab) : ShowGpuNow(#True) : Layout() : EndIf
   ; mehr als Speicher und Auslagerungsdatei zusammen lässt sich nicht zusichern
   mMem\maximum = Int(*s\memtotal / 1073741824) + 1
   If *s\commitlimit > *s\memtotal : mMem\maximum = Int(*s\commitlimit / 1073741824) + 1 : EndIf
@@ -907,17 +944,28 @@ EndProcedure
 
 ; schreibt die Verläufe fort. Das geschieht auch, solange das Fenster minimiert ist
 Procedure Collect(*s.sysmon_stats)
-  Protected *p.sysmon_proc, label.s = *s\clock
+  Protected *p.sysmon_proc, label.s = *s\clock, at.q = ParseDate("%hh:%ii:%ss", *s\clock), names.s, both.s, i
   If gReadings = 0 : FirstReading(*s) : EndIf
   gReadings + 1
   If Right(label, 1) <> "0" : label = "" : EndIf      ; nur alle zehn Sekunden eine Zeit an der Achse
-  DataStep(@mCpu, label) : DataStep(@mMem, label) : DataStep(@mNet, label)
+  ForEach *s\gpus() : If names : names + #LF$ : EndIf : names + *s\gpus()\name : If ListIndex(*s\gpus()) : names + Space(ListIndex(*s\gpus())) : EndIf : Next      ; zwei gleiche Karten unterscheiden sich in den Leerzeichen
+  If names : DataNames(@mGpu, names) : EndIf
+  names = "" : ForEach *s\drives() : If *s\drives()\kind <> "network" : names + #LF$ + Left(*s\drives()\name, 2) : both + #LF$ + Left(*s\drives()\name, 2) + "|read" + #LF$ + Left(*s\drives()\name, 2) + "|written" : EndIf : Next
+  If names : DataNames(@mAct, Mid(names, 2)) : DataNames(@mTraffic, Mid(both, 2)) : EndIf
+  DataStep(@mCpu, label, at) : DataStep(@mMem, label, at) : DataStep(@mNet, label, at)
+  DataStep(@mGpu, label, at) : DataStep(@mAct, label, at) : DataStep(@mTraffic, label, at)
+  ForEach *s\gpus() : DataPut(@mGpu, ListIndex(*s\gpus()), *s\gpus()\load) : Next
+  ForEach *s\drives()
+    If *s\drives()\kind = "network" : Continue : EndIf
+    If *s\drives()\active >= 0 : DataPut(@mAct, i, *s\drives()\active) : DataPut(@mTraffic, 2 * i, *s\drives()\read / 1024.0) : DataPut(@mTraffic, 2 * i + 1, *s\drives()\write / 1024.0) : EndIf
+    i + 1
+  Next
   DataPut(@mCpu, 0, *s\cpu)
   ForEach *s\cpus() : DataPut(@mCpu, ListIndex(*s\cpus()) + 1, *s\cpus()\load) : Next
   DataPut(@mMem, 0, (*s\memtotal - *s\memavail) / #GB, 2) : DataPut(@mMem, 1, *s\commit / #GB, 2)
   DataPut(@mNet, 0, *s\netin / 1024.0) : DataPut(@mNet, 1, *s\netout / 1024.0)
   If gSelPid >= 0
-    DataStep(@pCpu, label) : DataStep(@pMem, label) : DataStep(@pNet, label)      ; ohne Wert bleibt eine Lücke
+    DataStep(@pCpu, label, at) : DataStep(@pMem, label, at) : DataStep(@pNet, label, at)      ; ohne Wert bleibt eine Lücke
     ForEach *s\procs()                    ; mit Namen: eine wiederverwendete PID ist ein anderer Prozess
       If *s\procs()\pid = gSelPid And *s\procs()\name = gSelName : *p = @*s\procs() : Break : EndIf
     Next
@@ -944,7 +992,7 @@ EndProcedure
 
 ; bringt die letzte Messung ins Fenster. Was sich nicht geändert hat, wird nicht neu gezeichnet
 Procedure ShowStats(*s.sysmon_stats)
-  Protected used.q = *s\memtotal - *s\memavail, foot.s, who.s = gSelName + " (" + Str(gSelPid) + ")", alive
+  Protected used.q = *s\memtotal - *s\memavail, gpu.d, name.s, foot.s, who.s = gSelName + " (" + Str(gSelPid) + ")", alive
   SetText(gNow(0)\value, StrD(*s\cpu, 0) + Percent())
   AUI::ControlSetValue(gNow(0)\bar, *s\cpu)
   SetText(gNow(0)\note, Str(*s\cores) + Tr(" logical processors"))
@@ -957,6 +1005,12 @@ Procedure ShowStats(*s.sysmon_stats)
   SetText(gNow(3)\note, Str(*s\threads) + Tr(" threads, ") + Str(*s\handles) + Tr(" handles"))
   SetText(gNow(4)\value, Uptime(*s\uptime))
   SetText(gNow(4)\note, *s\os)
+  ForEach *s\gpus() : If *s\gpus()\load > gpu : gpu = *s\gpus()\load : name = *s\gpus()\name : EndIf : Next
+  If ListSize(*s\gpus())
+    SetText(gNow(5)\value, StrD(gpu, 0) + Percent()) : AUI::ControlSetValue(gNow(5)\bar, gpu)
+    If name = "" And AUI::ControlGetText(gNow(5)\note) = "" : FirstElement(*s\gpus()) : name = *s\gpus()\name : EndIf
+    If name : SetText(gNow(5)\note, name) : EndIf
+  EndIf
 
   foot = *s\computer + ", " + *s\os + ", " + Str(*s\cores) + Tr(" logical processors")
   If gSelPid >= 0
@@ -1125,12 +1179,12 @@ Procedure RedrawAll()
   Protected i
   SetWindowColor(#Win, th\bg2)
   AUI::CustomRedraw(gStatus) : AUI::CustomRedraw(gThemeLabel) : AUI::CustomRedraw(gTheme) : AUI::CustomRedraw(gFrame) : AUI::CustomRedraw(gPanel)
-  For i = 0 To 4
+  For i = 0 To 5
     AUI::CustomRedraw(gNow(i)\caption) : AUI::CustomRedraw(gNow(i)\value) : AUI::CustomRedraw(gNow(i)\note)
     If gNow(i)\bar : AUI::CustomRedraw(gNow(i)\bar) : EndIf
   Next
   AUI::CustomRedraw(gCpu\handle) : AUI::CustomRedraw(gMem\handle) : AUI::CustomRedraw(gNet\handle)
-  AUI::CustomRedraw(gDisk\handle) : AUI::CustomRedraw(gClocks\handle) : AUI::CustomRedraw(gInfo)
+  AUI::CustomRedraw(gDisk\handle) : AUI::CustomRedraw(gClocks\handle) : AUI::CustomRedraw(gInfo) : AUI::CustomRedraw(gAct\handle) : AUI::CustomRedraw(gGpu\handle)
   AUI::CustomRedraw(gPick) : AUI::CustomRedraw(gKill) : AUI::CustomRedraw(gTable) : AUI::CustomRedraw(gBar)
   AUI::CustomRedraw(gFindLabel) : AUI::ControlSetFont(gFind, gFontUi, 11 * gGrow)
   AUI::CustomRedraw(gShade) : AUI::CustomRedraw(gYes) : AUI::CustomRedraw(gNo)
@@ -1230,7 +1284,7 @@ EndProcedure
 
 ; die Formeln der alten Oberfläche
 Procedure Layout()
-  Protected w = WinW(), h = WinH() - 22, gap = 7, i, x, cw, chartW, topH, y2, right
+  Protected w = WinW(), h = WinH() - 22, gap = 7, i, n, x, cw, chartW, topH, y2, right
   If GetWindowState(#Win) = #PB_Window_Minimize : ProcedureReturn : EndIf
   AUI::ViewResize(gView, 0, 0, WindowWidth(#Win), WindowHeight(#Win))
   If th\steam Or th\ship                 ; was die anderen zeigen, muss zuerst verschwinden
@@ -1243,13 +1297,15 @@ Procedure Layout()
   PlaceControl(gThemeLabel, w - 210, 8, 56, 16)
   PlaceControl(gTheme, w - 148, 3, 140, 24)
   PlaceControl(gFrame, 8, 28, w - 16, 80)
-  cw = (w - 36) / 5
-  For i = 0 To 4
-    x = 18 + i * cw
-    PlaceControl(gNow(i)\caption, x, 44, cw - 10, 15)
-    PlaceControl(gNow(i)\value, x, 59, cw - 10, 18)
-    If gNow(i)\bar : PlaceControl(gNow(i)\bar, x, 79, cw - 26, 5) : EndIf
-    PlaceControl(gNow(i)\note, x, 87, cw - 10, 15)
+  x = 18
+  For i = 0 To 4 + Bool(gTabs > 4)        ; mit GPU sind es sechs Spalten, jede so breit, wie sie es braucht. Die GPU steht hinter dem Speicher
+    n = i : cw = (w - 36) / 5
+    If gTabs > 4 : n = Val(StringField("0,1,5,2,3,4", i + 1, ",")) : cw = (w - 36) * Val(StringField("100,96,84,112,106,72", i + 1, ",")) / 570 : EndIf
+    PlaceControl(gNow(n)\caption, x, 44, cw - 10, 15)
+    PlaceControl(gNow(n)\value, x, 59, cw - 10, 18)
+    If gNow(n)\bar : PlaceControl(gNow(n)\bar, x, 79, cw - 26, 5) : EndIf
+    PlaceControl(gNow(n)\note, x, 87, cw - 10, 15)
+    x + cw
   Next
   chartW = (w - 16 - 2 * gap) / 3
   topH = (h - 116 - 8) * 45 / 100
@@ -1263,9 +1319,7 @@ Procedure Layout()
   SetRect_(@gArea(1), right, 116, right + chartW, 116 + topH)
   SetRect_(@gArea(2), 8 + 2 * (chartW + gap), 116, w - 8, 116 + topH)
   SetRect_(@gArea(3), 8, y2, 8 + chartW, h - 8)
-  PlaceControl(gDisk\handle, 9, y2 + 2 + th\tab, chartW - 2, h - 8 - y2 - 3 - th\tab)
-  PlaceControl(gInfo, 9, y2 + 2 + th\tab, chartW - 2, h - 8 - y2 - 3 - th\tab)
-  PlaceControl(gClocks\handle, 9, y2 + 2 + th\tab, chartW - 2, h - 8 - y2 - 3 - th\tab)
+  PlaceTabs(9, y2 + 2 + th\tab, chartW - 2, h - 8 - y2 - 3 - th\tab)
   PlaceControl(gPick, right, y2 + 4, w - 16 - chartW - gap - 130 - gFinding * 250, 16)
   PlaceControl(gFindLabel, w - 8 - 124 - 254, y2 + 4, 44, 16)
   PlaceControl(gFind, w - 8 - 124 - 8 - 196, y2, 196, 22)
@@ -1306,11 +1360,16 @@ Procedure AddCommon(menu, *m.COMMONMENU)
   Protected i
   *m\refresh = AUI::MenuAdd(menu, "-")
   *m\print = AUI::MenuAdd(menu, "-")
+  *m\csv = AUI::MenuAdd(menu, "-")
   AUI::MenuAdd(menu, "")
   *m\find = AUI::MenuAdd(menu, "-")
   *m\reset = AUI::MenuAdd(menu, "-")
   AUI::MenuAdd(menu, "")
   *m\likeTm = AUI::MenuAdd(menu, "-")
+  *m\span = AUI::MenuAddSub(menu, "-")
+  For i = 0 To 3 : *m\spanStep[i] = AUI::MenuAdd(*m\span, "-") : Next
+  *m\alerts = AUI::MenuAddSub(menu, "-")
+  *m\alertCpu = AUI::MenuAdd(*m\alerts, "-") : *m\alertMem = AUI::MenuAdd(*m\alerts, "-") : *m\alertDrive = AUI::MenuAdd(*m\alerts, "-")
   *m\onTop = AUI::MenuAdd(menu, "-")
   *m\tray = AUI::MenuAdd(menu, "-")
   *m\language = AUI::MenuAddSub(menu, "-")
@@ -1344,10 +1403,10 @@ EndProcedure
 ; eine Differenz, über weniger als eine Viertelsekunde wäre sie Zufall
 Procedure Refresh()
   If gReadings = 0 : ProcedureReturn : EndIf
-  DataClear(@mCpu) : DataClear(@mMem) : DataClear(@mNet)
+  DataClear(@mCpu) : DataClear(@mMem) : DataClear(@mNet) : DataClear(@mGpu) : DataClear(@mAct) : DataClear(@mTraffic)
   If gSelPid >= 0 : DataClear(@pCpu) : DataClear(@pMem) : DataClear(@pNet) : EndIf
-  gCpu\hot = -1 : gMem\hot = -1 : gNet\hot = -1
-  ChartUpdate(@gCpu) : ChartUpdate(@gMem) : ChartUpdate(@gNet)
+  gCpu\hot = -1 : gMem\hot = -1 : gNet\hot = -1 : gAct\hot = -1 : gGpu\hot = -1
+  ChartUpdate(@gCpu) : ChartUpdate(@gMem) : ChartUpdate(@gNet) : ChartUpdate(@gAct) : ChartUpdate(@gGpu)
   ShowStatus("Live figures, once a second.")
   If gBusy = 0 And ElapsedMilliseconds() - gAsked >= 250
     gBusy = #True : gAsked = ElapsedMilliseconds() : SignalSemaphore(gTick)
@@ -1356,6 +1415,7 @@ Procedure Refresh()
 EndProcedure
 
 XIncludeFile "SysMonPB_Print.pbi"
+XIncludeFile "SysMonPB_Csv.pbi"
 
 ; alle festen Texte, danach die letzte Messung
 ; Haken an der Stufe, die gilt; grau ist, was nicht auf den Bildschirm passt
@@ -1372,12 +1432,32 @@ Procedure ShowZoom()
   Next
 EndProcedure
 
+; Haken und Texte der Untermenüs Zeitraum und Warnungen
+Procedure ShowSwitches()
+  Protected i, k
+  For i = 0 To 2
+    With gCommon(i)
+      For k = 0 To 3 : AUI::ControlSetValue(\spanStep[k], Bool(Val(StringField(#Spans, k + 1, ",")) = gSpan)) : Next
+      AUI::ControlSetValue(\alertCpu, gAlertCpu) : AUI::ControlSetValue(\alertMem, gAlertMem) : AUI::ControlSetValue(\alertDrive, gAlertDrive)
+    EndWith
+  Next
+EndProcedure
+
+Procedure SetSpan(minutes)
+  gSpan = minutes
+  gCpu\hot = -1 : gMem\hot = -1 : gNet\hot = -1 : gAct\hot = -1 : gGpu\hot = -1
+  ShowSwitches() : ChartUpdate(@gCpu) : ChartUpdate(@gMem) : ChartUpdate(@gNet) : ChartUpdate(@gAct) : ChartUpdate(@gGpu)
+EndProcedure
+
+Declare.s AlertLine(separator.s)
+
 Procedure ShowLanguage()
-  Protected i
+  Protected i, k
   Sysmon_German = gGerman
+  If gAlertText And gStatusText = gAlertText : gAlertText = AlertLine("  ") : gStatusText = gAlertText : EndIf
   SetText(gStatus, Tr(gStatusText)) : SetText(gThemeLabel, Tr("Theme:"))
-  For i = 0 To 4
-    SetText(gNow(i)\caption, Tr(StringField("CPU,Memory,Network,Processes,Up for", i + 1, ",")))
+  For i = 0 To 5
+    SetText(gNow(i)\caption, Tr(StringField("CPU,Memory,Network,Processes,Up for,GPU", i + 1, ",")))
     If gNow(i)\bar : SetText(gNow(i)\bar, AUI::ControlGetText(gNow(i)\caption)) : EndIf
   Next
   For i = 0 To #ThemeCount - 1            ; in den Untermenüs ohne den Namen der Gruppe
@@ -1395,6 +1475,11 @@ Procedure ShowLanguage()
     With gCommon(i)
       AUI::ControlSetText(\refresh, Tr("Refresh") + Chr(9) + "F5") : AUI::ControlSetText(\print, Tr("Print..."))
       AUI::ControlSetText(\find, Tr("Find a process") + Chr(9) + Tr("Ctrl+F")) : AUI::ControlSetText(\reset, Tr("Reset column widths"))
+      AUI::ControlSetText(\csv, Tr("Save readings as CSV...")) : AUI::ControlSetText(\span, Tr("Span")) : AUI::ControlSetText(\alerts, Tr("Alerts"))
+      For k = 0 To 3 : If k : AUI::ControlSetText(\spanStep[k], StringField(#Spans, k + 1, ",") + Tr(" minutes")) : Else : AUI::ControlSetText(\spanStep[k], Tr("1 minute")) : EndIf : Next
+      AUI::ControlSetText(\alertCpu, ReplaceString(ReplaceString(Tr("CPU above %1 % for %2 seconds"), "%1", Str(gAlertCpuAt)), "%2", Str(gAlertCpuFor)))
+      AUI::ControlSetText(\alertMem, ReplaceString(Tr("Memory above %1 %"), "%1", Str(gAlertMemAt)))
+      AUI::ControlSetText(\alertDrive, ReplaceString(Tr("Drive with less than %1 % free"), "%1", Str(gAlertFree)))
       AUI::ControlSetText(\likeTm, Tr("Count like Task Manager")) : AUI::ControlSetValue(\likeTm, gLikeTm)
       AUI::ControlSetText(\onTop, Tr("Always on top")) : AUI::ControlSetValue(\onTop, gOnTop)
       AUI::ControlSetText(\tray, Tr("Icon next to the clock")) : AUI::ControlSetValue(\tray, gTrayWanted)
@@ -1405,13 +1490,13 @@ Procedure ShowLanguage()
       AUI::ControlEnable(\admin, 1 - IsUserAnAdmin_())
     EndWith
   Next
-  ShowZoom()
+  ShowZoom() : ShowSwitches()
   ShowTab(gTab)
   ShowPick()
   SelectTheme(gThemeIndex)
   If *gLast
     ShowStats(*gLast)
-    ChartUpdate(@gDisk) : ChartUpdate(@gClocks)
+    ChartUpdate(@gDisk) : ChartUpdate(@gClocks) : ChartUpdate(@gAct) : ChartUpdate(@gGpu)
   EndIf
 EndProcedure
 
@@ -1424,6 +1509,7 @@ Procedure RestartAsAdmin()
 EndProcedure
 
 Procedure WindowProc(window, message, wParam, lParam)
+  If lParam = $405 And message >= #WM_USER And message < $C000 : PostEvent(#Event_Balloon, #Win, 0) : EndIf      ; NIN_BALLOONUSERCLICK: Klick auf eine Warnung
   If message = #WM_ENDSESSION And wParam : SettingsSave() : EndIf
   If gTaskbarCreated And message = gTaskbarCreated : PostEvent(#Event_Taskbar, #Win, 0) : EndIf
   If message = #WM_CONTEXTMENU And wParam <> window     ; nicht auf Titelleiste und Rahmen
@@ -1464,6 +1550,7 @@ Procedure BuildWindow()
   DataInit(@mCpu, "CPU load, %", "All", #Last + 1, 100) : mCpu\s(0)\color = -1
   DataInit(@mMem, "Memory, GB", "In use" + #LF$ + "Committed", #Last + 1, 0)
   DataInit(@mNet, "Network, KB/s", "Received" + #LF$ + "Sent", #Last + 1, 0)
+  DataInit(@mGpu, "GPU load, %", "GPU", #Last + 1, 100) : DataInit(@mAct, "Drive activity, %", "C:", #Last + 1, 100) : DataInit(@mTraffic, "Drive traffic, KB/s", "C:|read" + #LF$ + "C:|written", #Last + 1, 0)
   DataInit(@dDisk, "Disk space, GB", "Used" + #LF$ + "Free", 1, 0)
   DataInit(@dClocks, "Clock now, MHz per logical processor", "MHz", 1, 0)
 
@@ -1481,11 +1568,11 @@ Procedure BuildWindow()
   Next
 
   gFrame = AUI::CustomCreate(gView, 0, 0, 0, 0, "", AUI::#Role_Image, @FrameProc(), 0)
-  For i = 0 To 4
-    caption = StringField("CPU,Memory,Network,Processes,Up for", i + 1, ",")
+  For i = 0 To 5
+    caption = StringField("CPU,Memory,Network,Processes,Up for,GPU", i + 1, ",")
     gNow(i)\caption = TextCreate(caption, 935 | #Text_Dim)
     gNow(i)\value = TextCreate("--", 1265 | #Text_Semi)
-    If i < 2 : gNow(i)\bar = AUI::CustomCreate(gView, 0, 0, 0, 0, caption, AUI::#Role_Progress, @ProgressProc(), 0) : EndIf
+    If i < 2 Or i = 5 : gNow(i)\bar = AUI::CustomCreate(gView, 0, 0, 0, 0, caption, AUI::#Role_Progress, @ProgressProc(), 0) : EndIf
     gNow(i)\note = TextCreate("", 935 | #Text_Dim)
   Next
 
@@ -1499,6 +1586,8 @@ Procedure BuildWindow()
   gInfoScroll\grab = -1
   gInfo = AUI::CustomCreate(gView, 0, 0, 0, 0, "Processor", AUI::#Role_List, @InfoProc(), 0)
   ChartCreate(gView, @gClocks, #Chart_Bars, @dClocks, #False)
+  ChartCreate(gView, @gAct, #Chart_Line, @mAct, #True) : ChartCreate(gView, @gGpu, #Chart_Line, @mGpu, #True)
+  ChartFrom(@gAct, @mAct) : ChartFrom(@gGpu, @mGpu)
 
   gPick = TextCreate("", 1100)
   gKill = AUI::CustomCreate(gView, 0, 0, 0, 0, "End process tree", AUI::#Role_Button, @KillProc(), 0)
@@ -1572,6 +1661,7 @@ Procedure OnRestore()
 EndProcedure
 
 XIncludeFile "SysMonPB_Tray.pbi"
+XIncludeFile "SysMonPB_Alerts.pbi"
 
 Procedure OnClick(control)
   Protected i, row = AUI::ControlGetValue(gTable), name.s
@@ -1589,6 +1679,10 @@ Procedure OnClick(control)
     Case gSaveImage : SavePanel(gMenuPanel)
     Case gCommon(0)\refresh, gCommon(1)\refresh, gCommon(2)\refresh : Refresh()
     Case gCommon(0)\print, gCommon(1)\print, gCommon(2)\print : PrintOut()
+    Case gCommon(0)\csv, gCommon(1)\csv, gCommon(2)\csv : SaveCsv()
+    Case gCommon(0)\alertCpu, gCommon(1)\alertCpu, gCommon(2)\alertCpu : gAlertCpu = 1 - gAlertCpu : AlertReset()
+    Case gCommon(0)\alertMem, gCommon(1)\alertMem, gCommon(2)\alertMem : gAlertMem = 1 - gAlertMem : AlertReset()
+    Case gCommon(0)\alertDrive, gCommon(1)\alertDrive, gCommon(2)\alertDrive : gAlertDrive = 1 - gAlertDrive : AlertReset()
     Case gCommon(0)\find, gCommon(1)\find, gCommon(2)\find : ShowFind(#True)
     Case gCommon(0)\reset, gCommon(1)\reset, gCommon(2)\reset : FillMemory(@gWidth(), #Columns * SizeOf(Integer), 0) : AUI::CustomRedraw(gTable)
     Case gCommon(0)\likeTm, gCommon(1)\likeTm, gCommon(2)\likeTm : LikeTaskManager(1 - gLikeTm)
@@ -1602,6 +1696,9 @@ Procedure OnClick(control)
     Default
       For i = 0 To #ThemeCount - 1
         If control = gThemeItem(i) : SelectTheme(i) : ProcedureReturn : EndIf
+      Next
+      For i = 0 To 11
+        If control = gCommon(i / 4)\spanStep[i % 4] : SetSpan(Val(StringField(#Spans, i % 4 + 1, ","))) : ProcedureReturn : EndIf
       Next
       For i = 0 To 3 * #Zooms - 1
         If control = gCommon(i / #Zooms)\zoomStep[i % #Zooms] : SetZoom(Val(StringField(#ZoomSteps, i % #Zooms + 1, ","))) : ProcedureReturn : EndIf
@@ -1669,7 +1766,7 @@ Procedure Main()
           If *gLast : FreeStructure(*gLast) : EndIf
           *gLast = *s
           If gLikeTm : SwapCount(*s) : EndIf
-          Collect(*s) : TrayUpdate(*s) : SettingsTick()
+          Collect(*s) : TrayUpdate(*s) : AlertCheck(*s) : SettingsTick()
           If IsIconic_(WindowID(#Win)) = 0
             ShowStats(*s)
             If gTidy : gTidy - 1 : If gTidy = 0 : Tidy() : EndIf : EndIf
@@ -1701,6 +1798,7 @@ Procedure Main()
         If EventType() = #PB_EventType_RightClick : TrayPopup() : ElseIf EventType() = #PB_EventType_LeftClick : TrayOpen() : EndIf
       Case #PB_Event_MinimizeWindow : TrayMinimize()
       Case #Event_Taskbar : TrayAgain()
+      Case #Event_Balloon : TrayOpen()
       Case #Event_Fullscreen : Fullscreen(1 - gFullscreen)
       Case #Event_Zoom : ZoomStep(EventData())
       Case #Event_Menu

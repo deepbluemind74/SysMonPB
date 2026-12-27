@@ -20,16 +20,20 @@ Das Programm ist nicht digital signiert. Windows zeigt deshalb beim ersten Start
 - **CPU:** Gesamtlast, Last und Takt jedes logischen Prozessors, dazu Angaben wie Kerne, Caches und Befehlssätze
 - **Speicher:** belegt, frei und zugesichert
 - **Netzwerk:** empfangene und gesendete Daten je Sekunde, alle Netzwerkkarten zusammen
-- **Laufwerke:** belegter und freier Platz
+- **Laufwerke:** belegter und freier Platz, dazu die Auslastung jedes Laufwerks
+- **GPU:** Last jeder Grafikkarte (ab Windows 10 Version 1709)
 - **Prozesse:** CPU, Speicher, Threads, Handles sowie gelesene und geschriebene Daten je Sekunde
 
-Alle Werte werden einmal je Sekunde aktualisiert. Wählt man in der Tabelle einen Prozess, zeigen die Diagramme diesen statt des ganzen Rechners.
+Alle Werte werden einmal je Sekunde aktualisiert. Wählt man in der Tabelle einen Prozess, zeigen die Diagramme diesen statt des ganzen Rechners; Laufwerke und GPU gelten immer für den ganzen Rechner.
 
 ## Was man damit machen kann
 
 - **Prozesse suchen und sortieren,** ihren Dateipfad öffnen, Name oder PID kopieren
 - **Einen Prozess beenden,** zusammen mit allem, was er gestartet hat. SysMonPB fragt vorher nach und weigert sich, wenn Windows ohne einen dieser Prozesse abstürzen würde.
 - **Wie der Task-Manager zählen:** ein Schalter im Menü, damit sich die Werte mit denen des Task-Managers vergleichen lassen
+- **Zurückblicken** über 1, 5, 15 oder 60 Minuten. Auch eine Spitze von einer Sekunde bleibt sichtbar; zeigt man mit der Maus darauf, steht da, wann sie war.
+- **Sich warnen lassen,** wenn die CPU eine Minute lang über 90 % liegt, der Speicher fast voll ist oder ein Laufwerk weniger als 5 % frei hat
+- **Messwerte als CSV speichern,** zum Beispiel für Excel: eine Zeile je Sekunde, bis zur letzten Stunde
 - **Diagramme kopieren, speichern oder drucken**
 - **Zoomen** von 75 bis 300 %, zusätzlich zur Skalierung von Windows
 - **Symbol neben der Uhr,** das die CPU-Last als Zahl zeigt. Minimiert man das Fenster, läuft SysMonPB dort weiter.
@@ -48,7 +52,7 @@ Zehn Designs sind schlichte Fenster: System (richtet sich nach Windows), Dunkel,
 | ![Audio: Mischpult](docs/images/audio.de.jpg)<br>Audio: Mischpult | ![Blueprint: Datenblatt](docs/images/blueprint.de.jpg)<br>Blueprint: Datenblatt |
 | ![Notebook: Abgerissenes Blatt](docs/images/notebook.de.jpg)<br>Notebook: Abgerissenes Blatt | ![Kids: Sonnentag](docs/images/kids.de.jpg)<br>Kids: Sonnentag |
 
-Das Programm ist sparsam. Auf dem Testrechner (20 logische Prozessoren, Fenster mit 1400 × 800 Punkten) brauchte das schlichte Design „Dunkel“ etwa 1 % eines logischen Prozessors und etwa 9 MB RAM (Arbeitssatz). Die gemessenen aufwendigen Designs lagen bei 2 bis 5 % und bis zu 30 MB.
+Das Programm ist sparsam. Auf dem Testrechner (20 logische Prozessoren, Fenster mit 1400 × 800 Punkten) brauchte das schlichte Design „Dunkel“ etwa 1 % eines logischen Prozessors und etwa 10 MB RAM (Arbeitssatz). Die gemessenen aufwendigen Designs lagen bei 2 bis 5 % und bis zu 30 MB.
 
 ## Bedienung
 
@@ -56,7 +60,11 @@ Das Design wählt man oben in der Liste. Alles andere steht im Menü, das sich m
 
 Beim Minimieren verschwindet das Fenster, und das Symbol neben der Uhr bleibt, eventuell hinter dem kleinen Pfeil dort. Es ist grün, ab 80 % CPU-Last gelb und ab 92 % rot. Ein Klick darauf holt das Fenster zurück, ein Rechtsklick öffnet ein kleines Menü. Wer lieber normal minimiert, schaltet im Menü *Symbol neben der Uhr* aus. Schließen beendet das Programm immer.
 
-SysMonPB merkt sich Design, Sprache, Zoom, Größe und Position des Fensters, Spaltenbreiten, Sortierung und die Schalter im Menü. Alles steht in `SysMonPB.ini` im selben Ordner wie `SysMonPB.exe`; löscht man diese Datei, gelten wieder die Standardwerte. Darf das Programm in seinen Ordner nicht schreiben, zum Beispiel unter `C:\Program Files`, läuft es trotzdem, speichert aber nichts.
+Wie weit die Diagramme zurückreichen, wählt man im Menü unter *Zeitraum*. SysMonPB behält die letzte Stunde im Arbeitsspeicher; mit F5 oder beim Beenden wird sie gelöscht. Die CSV-Datei benutzt das Dezimal- und das Listentrennzeichen, die in Windows eingestellt sind, damit Excel sie auf demselben Rechner richtig öffnet.
+
+Jede Warnung kommt einmal und erst dann wieder, wenn es dazwischen besser war. Bei CPU und Speicher nennt sie den Prozess, der am meisten braucht. Sie erscheint oben im Fenster und als Benachrichtigung von Windows. Ist das Fenster minimiert, blinkt außerdem das Symbol neben der Uhr; das hilft, wenn Benachrichtigungen in Windows abgeschaltet sind. Unter *Warnungen* im Menü lässt sich jede einzeln ein- und ausschalten. Wer die Grenzwerte ändern will, beendet SysMonPB und bearbeitet den Abschnitt `[Alerts]` in `SysMonPB.ini`.
+
+SysMonPB merkt sich Design, Sprache, Zoom, Zeitraum, Größe und Position des Fensters, Spaltenbreiten, Sortierung und die Schalter im Menü. Alles steht in `SysMonPB.ini` im selben Ordner wie `SysMonPB.exe`; löscht man diese Datei, gelten wieder die Standardwerte. Darf das Programm in seinen Ordner nicht schreiben, zum Beispiel unter `C:\Program Files`, läuft es trotzdem, speichert aber nichts.
 
 | Taste oder Maus | Wirkung |
 |---|---|
@@ -85,7 +93,7 @@ In der PureBasic-IDE öffnet man `src\SysMonPB.pb` und übersetzt es dort. Wer d
 
 | Ordner | Inhalt |
 |---|---|
-| `src` | Quelltext. `SysMonPB.pb` ist die Hauptdatei, `SysMonPB_Data.pbi` liest die Messwerte und kommt ohne Oberfläche aus, `SysMonPB_Settings.pbi` speichert die Einstellungen und `SysMonPB_Tray.pbi` ist das Symbol neben der Uhr. |
+| `src` | Quelltext. `SysMonPB.pb` ist die Hauptdatei, `SysMonPB_Data.pbi` liest die Messwerte (GPU und Aktivität der Laufwerke in `SysMonPB_Devices.pbi`) und kommt ohne Oberfläche aus, `SysMonPB_Settings.pbi` speichert die Einstellungen, `SysMonPB_Tray.pbi` ist das Symbol neben der Uhr, `SysMonPB_Alerts.pbi` warnt und `SysMonPB_Csv.pbi` schreibt die CSV-Datei. |
 | `lib\AsmUI` | Das GUI-Framework AsmUI |
 | `assets` | Symbol, Versionsangaben und Schriften |
 | `docs` | Bilder für diese Seite |

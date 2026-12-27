@@ -32,6 +32,8 @@ Everything is updated once a second. Pick a process in the table and the charts 
 - **Count like Task Manager:** a switch in the menu, so that the figures can be compared with those of Task Manager
 - **Copy, save or print** the charts
 - **Zoom** from 75 to 300 %, in addition to the display scaling of Windows
+- **Icon next to the clock** that shows the CPU load as a number. Minimise the window and SysMonPB keeps running there.
+- **Always on top,** if you want to keep an eye on it while you work
 - **English and German,** with a tooltip for every display
 
 ## Themes
@@ -46,11 +48,15 @@ Ten themes are plain windows: System (follows Windows), Dark, Light, Midnight, T
 | ![Audio: Mixing console](docs/images/audio.en.jpg)<br>Audio: Mixing console | ![Blueprint: Specification](docs/images/blueprint.en.jpg)<br>Blueprint: Specification |
 | ![Notebook: Torn-off page](docs/images/notebook.en.jpg)<br>Notebook: Torn-off page | ![Kids: Sunny day](docs/images/kids.en.jpg)<br>Kids: Sunny day |
 
-The program uses few resources. On the test computer (20 logical processors, 1400 × 800 window), the plain Dark theme took about 1 % of one logical processor and 8 MB of RAM (working set). The elaborate themes measured took 2 to 5 % and up to 30 MB.
+The program uses few resources. On the test computer (20 logical processors, 1400 × 800 window), the plain Dark theme took about 1 % of one logical processor and about 9 MB of RAM (working set). The elaborate themes measured took 2 to 5 % and up to 30 MB.
 
 ## Operation
 
-Choose the theme in the list at the top. Everything else is in the menu that opens with a right-click; the entries depend on where you click. The program starts in English; to switch to German, choose *Language*, then *Deutsch*. Theme, language and zoom are not saved, so every start begins with the defaults.
+Choose the theme in the list at the top. Everything else is in the menu that opens with a right-click; the entries depend on where you click. At the first start the program is in German on a German Windows and in English on any other; you can change that under *Language*.
+
+Minimising hides the window and leaves the icon next to the clock, possibly behind the small arrow there. The icon is green, yellow from 80 % CPU load and red from 92 %. A click on it brings the window back, a right-click opens a small menu. If you prefer normal minimising, turn off *Icon next to the clock* in the menu. Closing the window always quits the program.
+
+SysMonPB remembers the theme, language, zoom, window size and position, column widths, sort order and the switches in the menu. They are stored in `SysMonPB.ini` in the same folder as `SysMonPB.exe`; delete that file to start with the defaults again. If Windows does not let the program write to its folder, for example under `C:\Program Files`, it still runs but does not save anything.
 
 | Key or mouse | Action |
 |---|---|
@@ -79,7 +85,7 @@ In the PureBasic IDE, open `src\SysMonPB.pb` and compile it. If you set up the o
 
 | Folder | Contents |
 |---|---|
-| `src` | Source code. `SysMonPB.pb` is the main file, `SysMonPB_Data.pbi` reads the figures and works without the interface. |
+| `src` | Source code. `SysMonPB.pb` is the main file, `SysMonPB_Data.pbi` reads the figures and works without the interface, `SysMonPB_Settings.pbi` saves the settings and `SysMonPB_Tray.pbi` is the icon next to the clock. |
 | `lib\AsmUI` | The GUI framework AsmUI |
 | `assets` | Icon, version information and fonts |
 | `docs` | Pictures for this page |

@@ -32,6 +32,8 @@ Alle Werte werden einmal je Sekunde aktualisiert. Wählt man in der Tabelle eine
 - **Wie der Task-Manager zählen:** ein Schalter im Menü, damit sich die Werte mit denen des Task-Managers vergleichen lassen
 - **Diagramme kopieren, speichern oder drucken**
 - **Zoomen** von 75 bis 300 %, zusätzlich zur Skalierung von Windows
+- **Symbol neben der Uhr,** das die CPU-Last als Zahl zeigt. Minimiert man das Fenster, läuft SysMonPB dort weiter.
+- **Immer im Vordergrund,** wenn man die Werte beim Arbeiten im Blick behalten will
 - **Deutsch und Englisch,** mit einem Tooltip zu jeder Anzeige
 
 ## Designs
@@ -46,11 +48,15 @@ Zehn Designs sind schlichte Fenster: System (richtet sich nach Windows), Dunkel,
 | ![Audio: Mischpult](docs/images/audio.de.jpg)<br>Audio: Mischpult | ![Blueprint: Datenblatt](docs/images/blueprint.de.jpg)<br>Blueprint: Datenblatt |
 | ![Notebook: Abgerissenes Blatt](docs/images/notebook.de.jpg)<br>Notebook: Abgerissenes Blatt | ![Kids: Sonnentag](docs/images/kids.de.jpg)<br>Kids: Sonnentag |
 
-Das Programm ist sparsam. Auf dem Testrechner (20 logische Prozessoren, Fenster mit 1400 × 800 Punkten) brauchte das schlichte Design „Dunkel“ etwa 1 % eines logischen Prozessors und 8 MB RAM (Arbeitssatz). Die gemessenen aufwendigen Designs lagen bei 2 bis 5 % und bis zu 30 MB.
+Das Programm ist sparsam. Auf dem Testrechner (20 logische Prozessoren, Fenster mit 1400 × 800 Punkten) brauchte das schlichte Design „Dunkel“ etwa 1 % eines logischen Prozessors und etwa 9 MB RAM (Arbeitssatz). Die gemessenen aufwendigen Designs lagen bei 2 bis 5 % und bis zu 30 MB.
 
 ## Bedienung
 
-Das Design wählt man oben in der Liste. Alles andere steht im Menü, das sich mit einem Rechtsklick öffnet; die Einträge hängen davon ab, wo man klickt. Das Programm startet auf Englisch, auf Deutsch umschalten lässt es sich unter *Language*, dann *Deutsch*. Design, Sprache und Zoom werden nicht gespeichert, jeder Start beginnt also mit den Standardwerten.
+Das Design wählt man oben in der Liste. Alles andere steht im Menü, das sich mit einem Rechtsklick öffnet; die Einträge hängen davon ab, wo man klickt. Beim ersten Start ist das Programm auf einem deutschen Windows deutsch, sonst englisch; ändern lässt sich das unter *Sprache*.
+
+Beim Minimieren verschwindet das Fenster, und das Symbol neben der Uhr bleibt, eventuell hinter dem kleinen Pfeil dort. Es ist grün, ab 80 % CPU-Last gelb und ab 92 % rot. Ein Klick darauf holt das Fenster zurück, ein Rechtsklick öffnet ein kleines Menü. Wer lieber normal minimiert, schaltet im Menü *Symbol neben der Uhr* aus. Schließen beendet das Programm immer.
+
+SysMonPB merkt sich Design, Sprache, Zoom, Größe und Position des Fensters, Spaltenbreiten, Sortierung und die Schalter im Menü. Alles steht in `SysMonPB.ini` im selben Ordner wie `SysMonPB.exe`; löscht man diese Datei, gelten wieder die Standardwerte. Darf das Programm in seinen Ordner nicht schreiben, zum Beispiel unter `C:\Program Files`, läuft es trotzdem, speichert aber nichts.
 
 | Taste oder Maus | Wirkung |
 |---|---|
@@ -79,7 +85,7 @@ In der PureBasic-IDE öffnet man `src\SysMonPB.pb` und übersetzt es dort. Wer d
 
 | Ordner | Inhalt |
 |---|---|
-| `src` | Quelltext. `SysMonPB.pb` ist die Hauptdatei, `SysMonPB_Data.pbi` liest die Messwerte und kommt ohne Oberfläche aus. |
+| `src` | Quelltext. `SysMonPB.pb` ist die Hauptdatei, `SysMonPB_Data.pbi` liest die Messwerte und kommt ohne Oberfläche aus, `SysMonPB_Settings.pbi` speichert die Einstellungen und `SysMonPB_Tray.pbi` ist das Symbol neben der Uhr. |
 | `lib\AsmUI` | Das GUI-Framework AsmUI |
 | `assets` | Symbol, Versionsangaben und Schriften |
 | `docs` | Bilder für diese Seite |

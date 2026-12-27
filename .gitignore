@@ -3,6 +3,9 @@
 *.exe
 *.zip
 
+# Saved settings
+SysMonPB.ini
+
 # PureBasic
 PureBasic_Compilation*.exe
 PureBasic.asm

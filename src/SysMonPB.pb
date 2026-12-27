@@ -33,6 +33,7 @@ Enumeration #PB_Event_FirstCustomValue
   #Event_Killed                           ; EventData() = *KILLJOB, ebenso
   #Event_Fullscreen                       ; Doppelklick
   #Event_Zoom                             ; Strg und Mausrad
+  #Event_Taskbar                          ; der Explorer ist neu gestartet
   #Event_Menu                             ; Rechtsklick neben der Tabelle, EventData() = 1 mit der Tastatur
 EndEnumeration
 
@@ -93,6 +94,8 @@ Structure COMMONMENU
   zoomStep.i[#Zooms]
   english.i
   german.i
+  onTop.i
+  tray.i
   admin.i
 EndStructure
 
@@ -119,6 +122,8 @@ Global gRowMenu, gMainMenu, gOpen, gCopyName, gCopyPid, gEndTree, Dim gCommon.CO
 Global gPanelMenu, gCopyImage, gSaveImage, gMenuPanel, Dim gArea.RECT(3)      ; die vier Bereiche mit Diagrammen, 3 = unten links
 Global gAsked.q                           ; wann zuletzt gemessen wurde
 Global *gLast.sysmon_stats, gLeave
+Global gOnTop, gTrayWanted = 1            ; immer im Vordergrund; Symbol neben der Uhr, siehe SysMonPB_Tray.pbi
+Global gTaskbarCreated                    ; so meldet sich ein neu gestarteter Explorer
 Global gLikeTm                            ; CPU und Speicher so zählen wie der Task-Manager
 Global gStatusText.s = "Asking Windows for the figures..."        ; englisch oder schon übersetzt, siehe ShowStatus()
 Global NewList gInfoRows.INFOROW(), gInfoScroll.SCROLL, gInfoHot = -1
@@ -1306,6 +1311,8 @@ Procedure AddCommon(menu, *m.COMMONMENU)
   *m\reset = AUI::MenuAdd(menu, "-")
   AUI::MenuAdd(menu, "")
   *m\likeTm = AUI::MenuAdd(menu, "-")
+  *m\onTop = AUI::MenuAdd(menu, "-")
+  *m\tray = AUI::MenuAdd(menu, "-")
   *m\language = AUI::MenuAddSub(menu, "-")
   *m\english = AUI::MenuAdd(*m\language, "English")
   *m\german = AUI::MenuAdd(*m\language, "Deutsch")
@@ -1389,6 +1396,8 @@ Procedure ShowLanguage()
       AUI::ControlSetText(\refresh, Tr("Refresh") + Chr(9) + "F5") : AUI::ControlSetText(\print, Tr("Print..."))
       AUI::ControlSetText(\find, Tr("Find a process") + Chr(9) + Tr("Ctrl+F")) : AUI::ControlSetText(\reset, Tr("Reset column widths"))
       AUI::ControlSetText(\likeTm, Tr("Count like Task Manager")) : AUI::ControlSetValue(\likeTm, gLikeTm)
+      AUI::ControlSetText(\onTop, Tr("Always on top")) : AUI::ControlSetValue(\onTop, gOnTop)
+      AUI::ControlSetText(\tray, Tr("Icon next to the clock")) : AUI::ControlSetValue(\tray, gTrayWanted)
       AUI::ControlSetText(\language, Tr("Language"))
       AUI::ControlSetText(\zoomIn, Tr("Larger") + Chr(9) + Tr("Ctrl") + " +") : AUI::ControlSetText(\zoomOut, Tr("Smaller") + Chr(9) + Tr("Ctrl") + " -")
       AUI::ControlSetValue(\english, 1 - gGerman) : AUI::ControlSetValue(\german, gGerman)
@@ -1406,12 +1415,17 @@ Procedure ShowLanguage()
   EndIf
 EndProcedure
 
+XIncludeFile "SysMonPB_Settings.pbi"
+
 ; Windows fragt dabei nach. Lehnt der Benutzer ab, läuft alles weiter
 Procedure RestartAsAdmin()
+  SettingsSave()                          ; das neue Programm liest sie, bevor dieses hier zu Ende ist
   If ShellExecute_(WindowID(#Win), "runas", ProgramFilename(), "", GetPathPart(ProgramFilename()), #SW_SHOWNORMAL) > 32 : gLeave = #True : EndIf
 EndProcedure
 
 Procedure WindowProc(window, message, wParam, lParam)
+  If message = #WM_ENDSESSION And wParam : SettingsSave() : EndIf
+  If gTaskbarCreated And message = gTaskbarCreated : PostEvent(#Event_Taskbar, #Win, 0) : EndIf
   If message = #WM_CONTEXTMENU And wParam <> window     ; nicht auf Titelleiste und Rahmen
     PostEvent(#Event_Menu, #Win, 0, 0, Bool(lParam = -1))
     ProcedureReturn 0
@@ -1551,6 +1565,14 @@ Procedure LikeTaskManager(on)
   Refresh()
 EndProcedure
 
+; zurück aus der Taskleiste: Was inzwischen gemessen wurde, kommt jetzt ins Fenster
+Procedure OnRestore()
+  Layout()
+  If *gLast And IsIconic_(WindowID(#Win)) = 0 : ShowStats(*gLast) : EndIf
+EndProcedure
+
+XIncludeFile "SysMonPB_Tray.pbi"
+
 Procedure OnClick(control)
   Protected i, row = AUI::ControlGetValue(gTable), name.s
   Select control
@@ -1570,6 +1592,8 @@ Procedure OnClick(control)
     Case gCommon(0)\find, gCommon(1)\find, gCommon(2)\find : ShowFind(#True)
     Case gCommon(0)\reset, gCommon(1)\reset, gCommon(2)\reset : FillMemory(@gWidth(), #Columns * SizeOf(Integer), 0) : AUI::CustomRedraw(gTable)
     Case gCommon(0)\likeTm, gCommon(1)\likeTm, gCommon(2)\likeTm : LikeTaskManager(1 - gLikeTm)
+    Case gCommon(0)\onTop, gCommon(1)\onTop, gCommon(2)\onTop : AlwaysOnTop(1 - gOnTop)
+    Case gCommon(0)\tray, gCommon(1)\tray, gCommon(2)\tray : TrayWant(1 - gTrayWanted)
     Case gCommon(0)\english, gCommon(1)\english, gCommon(2)\english : gGerman = 0 : ShowLanguage()
     Case gCommon(0)\german, gCommon(1)\german, gCommon(2)\german : gGerman = 1 : ShowLanguage()
     Case gCommon(0)\zoomIn, gCommon(1)\zoomIn, gCommon(2)\zoomIn : ZoomStep(1)
@@ -1585,12 +1609,6 @@ Procedure OnClick(control)
   EndSelect
 EndProcedure
 
-; zurück aus der Taskleiste: Was inzwischen gemessen wurde, kommt jetzt ins Fenster
-Procedure OnRestore()
-  Layout()
-  If *gLast And IsIconic_(WindowID(#Win)) = 0 : ShowStats(*gLast) : EndIf
-EndProcedure
-
 Procedure Main()
   Protected *s.sysmon_stats, w = 1920, h = 1080, big
   FontStart()
@@ -1599,7 +1617,7 @@ Procedure Main()
     End 1
   EndIf
   gScale = DesktopResolutionX()
-  LoadThemes() : LoadWords()
+  LoadThemes() : LoadWords() : SettingsLoad()
   ; 1920 x 1080 wie das Original; ist der Bildschirm dafür zu klein, füllt das Fenster ihn aus
   ExamineDesktops()
   If DesktopUnscaledX(DesktopWidth(0)) < w + 16 Or DesktopUnscaledY(DesktopHeight(0)) < h + 80 : big = 1 : w = #MinWidth : h = #MinHeight : EndIf
@@ -1614,14 +1632,18 @@ Procedure Main()
   UseTheme(gThemeIndex)
   BuildWindow()
   ShowLanguage()
+  gTaskbarCreated = RegisterWindowMessage_("TaskbarCreated")
   SetWindowCallback(@WindowProc(), #Win)
   gOldView = SetWindowLongPtr_(AUI::ViewWindow(gView), #GWLP_WNDPROC, @ViewProc())
   BindEvent(#PB_Event_SizeWindow, @Layout(), #Win)
   BindEvent(#PB_Event_MaximizeWindow, @OnRestore(), #Win)
   BindEvent(#PB_Event_RestoreWindow, @OnRestore(), #Win)
+  If gPlaceKnown : big = SettingsWindow() : Else : SettingsWindow() : EndIf
   If big : SetWindowState(#Win, #PB_Window_Maximize) : EndIf
   HideWindow(#Win, #False)
   Layout()
+  If gOnTop : AlwaysOnTop(#True) : EndIf
+  TrayShow()
 
   gWorker = CreateThread(@Worker(), 0)
   If gWorker = 0 : ShowStatus("No figures: the reading thread could not be started") : EndIf
@@ -1647,7 +1669,7 @@ Procedure Main()
           If *gLast : FreeStructure(*gLast) : EndIf
           *gLast = *s
           If gLikeTm : SwapCount(*s) : EndIf
-          Collect(*s)
+          Collect(*s) : TrayUpdate(*s) : SettingsTick()
           If IsIconic_(WindowID(#Win)) = 0
             ShowStats(*s)
             If gTidy : gTidy - 1 : If gTidy = 0 : Tidy() : EndIf : EndIf
@@ -1670,8 +1692,15 @@ Procedure Main()
           Case #Key_ZoomIn : ZoomStep(1)
           Case #Key_ZoomOut : ZoomStep(-1)
           Case #Key_ZoomReset : SetZoom(100)
+          Case #Tray_Open : TrayOpen()
+          Case #Tray_OnTop : AlwaysOnTop(1 - gOnTop)
+          Case #Tray_Quit : gLeave = #True
           Default : If gDialog = 0 And EventMenu() >= #Key_Sort And EventMenu() < #Key_Sort + #Columns : SortBy(EventMenu() - #Key_Sort) : EndIf
         EndSelect
+      Case #PB_Event_SysTray
+        If EventType() = #PB_EventType_RightClick : TrayPopup() : ElseIf EventType() = #PB_EventType_LeftClick : TrayOpen() : EndIf
+      Case #PB_Event_MinimizeWindow : TrayMinimize()
+      Case #Event_Taskbar : TrayAgain()
       Case #Event_Fullscreen : Fullscreen(1 - gFullscreen)
       Case #Event_Zoom : ZoomStep(EventData())
       Case #Event_Menu
@@ -1689,6 +1718,7 @@ Procedure Main()
         Break
     EndSelect
   Until gLeave
+  SettingsSave() : TrayHide()
 
   gQuit = #True
   SignalSemaphore(gTick)

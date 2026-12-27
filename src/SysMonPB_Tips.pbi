@@ -725,7 +725,7 @@ EndProcedure
 
 ; die Einträge von oben nach unten, "-" ist ein Trennstrich, ">" davor öffnet ein Untermenü
 Procedure.s MenuCodes(menu)
-  Protected i, text.s, common.s = "refresh,print,-,find,reset,-,liketm,>language,>zoom,admin"
+  Protected i, text.s, common.s = "refresh,print,-,find,reset,-,liketm,ontop,tray,>language,>zoom,admin"
   Select menu
     Case gThemeMenu
       For i = 0 To #FirstSteam - 1 : text + "t" + Str(i) + "," : Next : text + "-"
@@ -847,6 +847,8 @@ Procedure.s TipMenu(code.s)
     Case "find" : ProcedureReturn Both("Opens a field above the table for a name or a process number.", "Öffnet über der Tabelle ein Feld für einen Namen oder eine Prozessnummer.")
     Case "reset" : ProcedureReturn Both("Gives all columns of the table their usual width again.", "Gibt allen Spalten der Tabelle wieder die übliche Breite.")
     Case "liketm" : ProcedureReturn Tr("On: CPU and memory are counted the way Task Manager does it.|CPU: takes the clock speed into account, turbo raises the value.|Memory: private working set, only what really is in RAM.||Off: CPU is the share of time the processor is busy.|Memory is everything a process has committed for itself, paged out or not.||Switching restarts the charts.")
+    Case "ontop" : ProcedureReturn Both("Keeps the window in front of all others.", "Hält das Fenster vor allen anderen.")
+    Case "tray" : ProcedureReturn Both("Shows the CPU load as a number next to the clock.|Minimized, SysMonPB disappears from the taskbar and keeps running there. A click on the icon brings it back.", "Zeigt die CPU-Last als Zahl neben der Uhr.|Minimiert verschwindet SysMonPB aus der Taskleiste und läuft dort weiter. Ein Klick auf das Symbol holt es zurück.")
     Case ">language" : ProcedureReturn Both("Language of the window: English or German.", "Sprache des Fensters: Englisch oder Deutsch.")
     Case "english" : ProcedureReturn Both("Shows everything in English.", "Zeigt alles auf Englisch.")
     Case "german" : ProcedureReturn Both("Shows everything in German.", "Zeigt alles auf Deutsch.")

@@ -372,8 +372,8 @@ Procedure.l CoresProc(control.i, info.i, event.l, value.l, x.f, y.f)
       If a >= 0 : AUI::CustomSetCursor(control, AUI::#Cursor_Hand) : Else : AUI::CustomSetCursor(control, AUI::#Cursor_Arrow) : EndIf
     Case AUI::#Custom_KeyDown
       Select value
-        Case #VK_LEFT, #VK_UP : gCoreKey - 1 : If gCoreKey < 0 : gCoreKey = n : EndIf
-        Case #VK_RIGHT, #VK_DOWN : gCoreKey + 1 : If gCoreKey > n : gCoreKey = 0 : EndIf
+        Case #VK_UP : gCoreKey - 1 : If gCoreKey < 0 : gCoreKey = n : EndIf
+        Case #VK_DOWN : gCoreKey + 1 : If gCoreKey > n : gCoreKey = 0 : EndIf
         Case #VK_SPACE : If gCoreKey >= 0 : CoreToggle(gCoreKey) : EndIf
         Default : ProcedureReturn 0
       EndSelect

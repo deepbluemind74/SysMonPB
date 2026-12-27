@@ -1173,11 +1173,11 @@ Procedure.l ChartProc(control.i, *c.CHART, event.l, value.l, x.f, y.f)
         Next
       EndIf
       ProcedureReturn 1
-    Case AUI::#Custom_KeyDown               ; Pfeile gehen durch die Legende, die Leertaste schaltet
+    Case AUI::#Custom_KeyDown               ; Pfeile auf und ab gehen durch die Legende, die Leertaste schaltet
       If ShowsLegend(*c) = 0 : ProcedureReturn 0 : EndIf
       Select value
-        Case #VK_LEFT, #VK_UP : *c\key - 1 : If *c\key < 0 : *c\key = ArraySize(*d\s()) : EndIf
-        Case #VK_RIGHT, #VK_DOWN : *c\key + 1 : If *c\key > ArraySize(*d\s()) : *c\key = 0 : EndIf
+        Case #VK_UP : *c\key - 1 : If *c\key < 0 : *c\key = ArraySize(*d\s()) : EndIf
+        Case #VK_DOWN : *c\key + 1 : If *c\key > ArraySize(*d\s()) : *c\key = 0 : EndIf
         Case #VK_SPACE : If *c\key >= 0 And *c\key <= ArraySize(*d\s()) : ChartToggle(*c, *c\key) : EndIf
         Default : ProcedureReturn 0
       EndSelect

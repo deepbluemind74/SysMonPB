@@ -57,7 +57,7 @@ The program uses few resources. On the test computer (20 logical processors, 140
 
 ## Operation
 
-Choose the theme in the list at the top. Everything else is in the menu that opens with a right-click; the entries depend on where you click. At the first start the program is in German on a German Windows and in English on any other; you can change that under *Language*.
+Choose the theme in the list at the top, or go through them with the left and right arrow keys. Everything else is in the menu that opens with a right-click; the entries depend on where you click. At the first start the program is in German on a German Windows and in English on any other; you can change that under *Language*.
 
 Minimising hides the window and leaves the icon next to the clock, possibly behind the small arrow there. The icon is green, yellow from 80 % CPU load and red from 92 %. A click on it brings the window back, a right-click opens a small menu. If you prefer normal minimising, turn off *Icon next to the clock* in the menu. Closing the window always quits the program.
 
@@ -71,6 +71,7 @@ SysMonPB remembers the theme, language, zoom, time span, window size and positio
 |---|---|
 | F5 | Refresh |
 | F11 or double-click on a free area | Full screen |
+| Left or right arrow | Previous or next theme; after the last one it starts again |
 | Ctrl+F | Find a process |
 | Ctrl+1 to Ctrl+9 | Sort by column |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 or Ctrl+mouse wheel | Zoom |

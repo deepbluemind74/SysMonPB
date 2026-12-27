@@ -652,7 +652,7 @@ Procedure.s TipAt(x, y)
     ProcedureReturn ""
   EndIf
   If TipIn(gFind, x, y) Or TipIn(gFindLabel, x, y) : ProcedureReturn Both("Part of a name or a process number: the table then shows only what matches.|Escape closes the search.", "Teil eines Namens oder eine Prozessnummer: Die Tabelle zeigt dann nur noch, was passt.|Escape schließt die Suche.") : EndIf
-  If TipIn(gTheme, x, y) Or TipIn(gThemeLabel, x, y) : ProcedureReturn Both("Choose another look for the window.|Simple designs need the least memory and CPU, the elaborate ones have their own instruments and animations.", "Ein anderes Aussehen wählen.|Einfache Designs brauchen am wenigsten Speicher und Rechenleistung, die aufwendigen haben eigene Instrumente und Animationen.") : EndIf
+  If TipIn(gTheme, x, y) Or TipIn(gThemeLabel, x, y) : ProcedureReturn Both("Choose another look for the window. The left and right arrow keys show the previous and next one.|Simple designs need the least memory and CPU, the elaborate ones have their own instruments and animations.", "Ein anderes Aussehen wählen. Die Pfeiltasten links und rechts zeigen das vorige und das nächste.|Einfache Designs brauchen am wenigsten Speicher und Rechenleistung, die aufwendigen haben eigene Instrumente und Animationen.") : EndIf
   If TipIn(gKill, x, y)
     If AUI::CustomState(gKill) & AUI::#State_Disabled : ProcedureReturn Both("Pick a process in the table first. Windows itself cannot be ended here.", "Zuerst einen Prozess in der Tabelle wählen. Windows selbst lässt sich hier nicht beenden.") : EndIf
     ProcedureReturn Both("Ends the chosen process and every process it started. You are asked first.", "Beendet den gewählten Prozess und alle, die er gestartet hat. Vorher wird gefragt.")

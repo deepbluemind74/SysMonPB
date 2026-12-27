@@ -24,6 +24,7 @@ XIncludeFile "SysMonPB_Look.pbi"
 #MinHeight = 600
 #ZoomSteps = "75,90,100,110,125,150,175,200,250,300"      ; Prozent
 #Zooms = 10
+#ThemeRepeat = 400                        ; ms je Design, wenn die Pfeiltaste festgehalten wird
 #Spans = "1,5,15,60"                      ; Minuten, so weit reichen die Diagramme zurück
 #Columns = 9
 #Head = 28                                ; Höhe der Kopfzeile und der Zeilen in der Prozesstabelle
@@ -34,6 +35,7 @@ Enumeration #PB_Event_FirstCustomValue
   #Event_Killed                           ; EventData() = *KILLJOB, ebenso
   #Event_Fullscreen                       ; Doppelklick
   #Event_Zoom                             ; Strg und Mausrad
+  #Event_NextTheme                        ; Pfeil nach links oder rechts, EventData() = -1 oder 1
   #Event_Taskbar                          ; der Explorer ist neu gestartet
   #Event_Balloon                          ; Klick auf eine Warnung neben der Uhr
   #Event_Menu                             ; Rechtsklick neben der Tabelle, EventData() = 1 mit der Tastatur
@@ -118,6 +120,7 @@ Global mCpu.CHARTDATA, mMem.CHARTDATA, mNet.CHARTDATA     ; ganzer Rechner, läu
 Global pCpu.CHARTDATA, pMem.CHARTDATA, pNet.CHARTDATA     ; gewählter Prozess
 Global dDisk.CHARTDATA, dClocks.CHARTDATA, mAct.CHARTDATA, mGpu.CHARTDATA, mTraffic.CHARTDATA      ; mTraffic steht nur in der CSV-Datei
 
+Global gKeyFocus                          ; 1 = zuletzt ging es mit der Tabulatortaste weiter, 0 = mit der Maus
 Global gTab, gTabFocus, Dim gTabX.f(5), gTabs = 4      ; Reiter 5 gibt es nur mit einer GPU, deren Last Windows zählt
 Global Dim gRows.PROCROW(0), gRowCount, gSortBy = 2, gSortDown = 1, gHotRow = -1, gTableScroll.SCROLL
 Global gMark = -2                         ; PID der markierten Zeile, -2 = keine
@@ -1500,7 +1503,22 @@ Procedure RestartAsAdmin()
   If ShellExecute_(WindowID(#Win), "runas", ProgramFilename(), "", GetPathPart(ProgramFilename()), #SW_SHOWNORMAL) > 32 : gLeave = #True : EndIf
 EndProcedure
 
+; Pfeil nach links oder rechts: das vorige oder nächste Design. Ausgabe: 1 = erledigt. Dem Suchfeld, einem offenen Menü und dem
+; Dialog bleiben die Tasten, ebenso den Reitern, wenn man mit der Tabulatortaste bei ihnen ist
+Procedure ThemeKey(key, flags)
+  Static last.q
+  Protected focus = AUI::ViewGetFocus(gView)
+  If key <> #VK_LEFT And key <> #VK_RIGHT : ProcedureReturn 0 : EndIf
+  If gDialog Or gMenuOpen Or (gFinding And focus = gFind) Or (gKeyFocus And focus And (focus = gPanel Or focus = gHudSwitch)) : ProcedureReturn 0 : EndIf
+  If (GetKeyState_(#VK_CONTROL) | GetKeyState_(#VK_SHIFT) | GetKeyState_(#VK_MENU)) & $8000 : ProcedureReturn 0 : EndIf
+  If flags & $40000000 And ElapsedMilliseconds() - last < #ThemeRepeat : ProcedureReturn 1 : EndIf      ; festgehalten: nicht schneller, als man schauen kann
+  last = ElapsedMilliseconds()
+  PostEvent(#Event_NextTheme, #Win, 0, 0, 1 - 2 * Bool(key = #VK_LEFT))
+  ProcedureReturn 1
+EndProcedure
+
 Procedure WindowProc(window, message, wParam, lParam)
+  If message = #WM_KEYDOWN And ThemeKey(wParam, lParam) : ProcedureReturn 0 : EndIf      ; solange noch nichts im Fenster die Tastatur hat
   If lParam = $405 And message >= #WM_USER And message < $C000 : PostEvent(#Event_Balloon, #Win, 0) : EndIf      ; NIN_BALLOONUSERCLICK: Klick auf eine Warnung
   If message = #WM_ENDSESSION And wParam : SettingsSave() : EndIf
   If gTaskbarCreated And message = gTaskbarCreated : PostEvent(#Event_Taskbar, #Win, 0) : EndIf
@@ -1519,6 +1537,12 @@ Procedure.i ViewProc(window, message, wParam, lParam)
   If message = #WM_MOUSEWHEEL And wParam & #MK_CONTROL      ; Strg und Mausrad
     PostEvent(#Event_Zoom, #Win, 0, 0, 1 - 2 * ((wParam >> 31) & 1))
     ProcedureReturn 0
+  EndIf
+  If message = #WM_KEYDOWN
+    If wParam = #VK_TAB : gKeyFocus = 1 : EndIf
+    If ThemeKey(wParam, lParam) : TipHide() : ProcedureReturn 0 : EndIf
+  ElseIf message = #WM_LBUTTONDOWN
+    gKeyFocus = 0
   EndIf
   Select message                          ; die Tooltips, siehe SysMonPB_Tips.pbi
     Case #WM_MOUSEMOVE : TipMove(lParam & $FFFF, (lParam >> 16) & $FFFF)
@@ -1793,6 +1817,7 @@ Procedure Main()
       Case #Event_Balloon : TrayOpen()
       Case #Event_Fullscreen : Fullscreen(1 - gFullscreen)
       Case #Event_Zoom : ZoomStep(EventData())
+      Case #Event_NextTheme : If gDialog = 0 : SelectTheme((gThemeIndex + #ThemeCount + EventData()) % #ThemeCount) : EndIf
       Case #Event_Menu
         If gDialog = 0
           If EventData() : OpenMenu(gMainMenu, gTheme) : Else : OpenMenu(gMainMenu, 0) : EndIf

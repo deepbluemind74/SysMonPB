@@ -57,7 +57,7 @@ Das Programm ist sparsam. Auf dem Testrechner (20 logische Prozessoren, Fenster 
 
 ## Bedienung
 
-Das Design wählt man oben in der Liste. Alles andere steht im Menü, das sich mit einem Rechtsklick öffnet; die Einträge hängen davon ab, wo man klickt. Beim ersten Start ist das Programm auf einem deutschen Windows deutsch, sonst englisch; ändern lässt sich das unter *Sprache*.
+Das Design wählt man oben in der Liste oder blättert mit den Pfeiltasten links und rechts durch. Alles andere steht im Menü, das sich mit einem Rechtsklick öffnet; die Einträge hängen davon ab, wo man klickt. Beim ersten Start ist das Programm auf einem deutschen Windows deutsch, sonst englisch; ändern lässt sich das unter *Sprache*.
 
 Beim Minimieren verschwindet das Fenster, und das Symbol neben der Uhr bleibt, eventuell hinter dem kleinen Pfeil dort. Es ist grün, ab 80 % CPU-Last gelb und ab 92 % rot. Ein Klick darauf holt das Fenster zurück, ein Rechtsklick öffnet ein kleines Menü. Wer lieber normal minimiert, schaltet im Menü *Symbol neben der Uhr* aus. Schließen beendet das Programm immer.
 
@@ -71,6 +71,7 @@ SysMonPB merkt sich Design, Sprache, Zoom, Zeitraum, Größe und Position des Fe
 |---|---|
 | F5 | Aktualisieren |
 | F11 oder Doppelklick auf eine freie Stelle | Vollbild |
+| Pfeil links oder rechts | Voriges oder nächstes Design; nach dem letzten geht es von vorne los |
 | Strg+F | Prozess suchen |
 | Strg+1 bis Strg+9 | Nach Spalte sortieren |
 | Strg+Plus, Strg+Minus, Strg+0 oder Strg+Mausrad | Zoom |

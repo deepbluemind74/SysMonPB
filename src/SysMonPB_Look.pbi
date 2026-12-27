@@ -153,6 +153,7 @@ Global Dim gThemes.THEME(#ThemeCount - 1), th.THEME
 #FlyCyan = $FFE040                       ; die Bildschirme im Verkehrsflugzeug, siehe SysMonPB_Fly.pbi
 Global gClickUsed                         ; 1 = der letzte Mausklick hat etwas ausgelöst, siehe ViewProc()
 Global gFontUi, gFontSemi, gFontNum, gFontChart, gFontArial      ; gFontChart: Arial oder die Schrift des Designs
+Global gFontBold, gFontArialBold         ; nur zum Messen, gezeichnet wird fett mit #Text_Bold
 Global gHand, gHandSeed, gGrow.f = 1      ; 1 = mit dem Stift gezeichnet, 2 = mit Wachsmalstift, siehe SysMonPB_Hand.pbi; so viel größer, weil die Schrift klein ausfällt
 
 Declare HandLine(x1.f, y1.f, x2.f, y2.f, color.l, width.f)
@@ -232,11 +233,12 @@ Procedure UseTheme(index)
     th\accent = AUI::ThemeGetColor(AUI::#Palette_Accent) : th\onaccent = AUI::ThemeGetColor(AUI::#Palette_AccentText)
     th\red = th\accent : th\onred = th\onaccent : th\focus = th\accent : th\steam = 0 : th\ship = 0
   EndIf
-  If gFontUi : AUI::ObjectFree(gFontUi) : AUI::ObjectFree(gFontSemi) : AUI::ObjectFree(gFontNum) : EndIf
+  If gFontUi : AUI::ObjectFree(gFontUi) : AUI::ObjectFree(gFontSemi) : AUI::ObjectFree(gFontNum) : AUI::ObjectFree(gFontBold) : EndIf
   gFontUi = AUI::FontCreate(th\font, 400, 0, 0)
   gFontSemi = AUI::FontCreate(th\font, 600, 0, 0)
+  gFontBold = AUI::FontCreate(th\font, 700, 0, 0)
   gFontNum = AUI::FontCreate(th\font, 400, 0, AUI::#Font_Tabular)
-  If gFontArial = 0 : gFontArial = AUI::FontCreate("Arial", 400, 0, 0) : EndIf
+  If gFontArial = 0 : gFontArial = AUI::FontCreate("Arial", 400, 0, 0) : gFontArialBold = AUI::FontCreate("Arial", 700, 0, 0) : EndIf
   gFontChart = gFontArial : gHand = 0 : gGrow = 1
   If th\ship >= 17 : gFontChart = gFontUi : EndIf      ; in den gezeichneten Designs ist auch das Diagramm beschriftet wie der Rest
   If th\ship >= 21 : gHand = 1 + Bool(th\ship >= 25) : EndIf
@@ -310,12 +312,10 @@ Procedure Put(x.f, y.f, w.f, h.f, text.s, color.l, flags, size.f, font)
   AUI::PaintText(x, y, w, h, text, color, flags, size * gGrow)
 EndProcedure
 
-; gemessen wird 32-mal so groß: PaintTextWidth rundet auf ganze Einheiten auf
+; Breite eines Texts, wie Put() ihn zeichnet, nicht gerundet
 Procedure.f Wide(text.s, flags, size.f, font)
-  Protected k.f = 32
-  If size * k > 640 : k = 640 / size : EndIf      ; sehr breiter Text wird sonst umbrochen und zu schmal gemessen
-  AUI::PaintSetFont(font)
-  ProcedureReturn AUI::PaintTextWidth(text, flags, size * k) * gGrow / k
+  If flags & AUI::#Text_Bold : If font = gFontArial : font = gFontArialBold : Else : font = gFontBold : EndIf : EndIf
+  ProcedureReturn AUI::FontTextWidth(font, size * gGrow, text)
 EndProcedure
 
 ; color deckt zur Hälfte, darunter liegt back

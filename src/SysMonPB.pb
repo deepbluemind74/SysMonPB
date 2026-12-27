@@ -1051,7 +1051,7 @@ EndProcedure
 
 #Box = 156                                ; Höhe des Dialogs
 
-Procedure DialogWidth(width)              ; mindestens 300, sonst so breit wie der Text
+Procedure DialogWidth()                   ; mindestens 300, sonst so breit wie der Text
   Protected size.f = Wide(StringField(gDialogText, 1, #LF$), 0, 11, gFontUi) + 31
   If size < 300 : size = 300 : EndIf
   If size > 520 : size = 520 : EndIf
@@ -1061,7 +1061,7 @@ EndProcedure
 Procedure.l ShadeProc(control.i, info.i, event.l, value.l, x.f, y.f)
   Protected w, left.f, top.f, radius.f = th\radius * 2, i, want.d, done.d, part.d
   If event = AUI::#Custom_Paint
-    w = DialogWidth(x) : left = Int((x - w) / 2) : top = Int((y - #Box) / 2)
+    w = DialogWidth() : left = Int((x - w) / 2) : top = Int((y - #Box) / 2)
     AUI::PaintBox(0, 0, x, y, RGBA(0, 0, 0, 115), 0, 0)
     If th\shadowBlur                       ; nach außen abnehmend, aus vielen dünnen Lagen
       For i = 40 To -8 Step -4
@@ -1111,15 +1111,7 @@ Procedure.l ButtonProc(control.i, info.i, event.l, value.l, x.f, y.f)
 EndProcedure
 
 Procedure PlaceDialog()
-  Protected w = WinW(), h = WinH(), box = 300, dc, font, old, size.SIZE, text.s = StringField(gDialogText, 1, #LF$), left, top
-  ; ButtonProc liegt über dem Kasten, seine Breite wird deshalb hier mit derselben Schrift gemessen
-  dc = CreateCompatibleDC_(0)
-  font = CreateFont_(-110, 0, 0, 0, 400, 0, 0, 0, #DEFAULT_CHARSET, 0, 0, 0, 0, th\font)
-  old = SelectObject_(dc, font)
-  GetTextExtentPoint32_(dc, @text, Len(text), @size)
-  SelectObject_(dc, old) : DeleteObject_(font) : DeleteDC_(dc)
-  If size\cx / 10 + 31 > box : box = size\cx / 10 + 31 : EndIf
-  If box > 520 : box = 520 : EndIf
+  Protected w = WinW(), h = WinH(), box = DialogWidth(), left, top
   left = (w - box) / 2 : top = (h - #Box) / 2
   PlaceControl(gShade, 0, 0, w, h)
   PlaceControl(gNo, left + box - 95, top + 114, 80, 27)

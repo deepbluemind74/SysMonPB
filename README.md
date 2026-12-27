@@ -23,6 +23,7 @@ The program is not digitally signed, so Windows may show a warning at the first 
 - **Drives:** used and free space, and how busy each drive is
 - **GPU:** load of each graphics card (Windows 10 version 1709 or later)
 - **Processes:** CPU, memory, threads, handles, and data read and written per second
+- **Uptime:** time since the PC was switched on or restarted. With Fast Startup, Task Manager shows more, because it counts from the last restart.
 
 Everything is updated once a second. Pick a process in the table and the charts show that process instead of the whole computer; drives and GPU always stand for the whole computer.
 
@@ -93,7 +94,7 @@ In the PureBasic IDE, open `src\SysMonPB.pb` and compile it. If you set up the o
 
 | Folder | Contents |
 |---|---|
-| `src` | Source code. `SysMonPB.pb` is the main file, `SysMonPB_Data.pbi` reads the figures (GPU and drive activity in `SysMonPB_Devices.pbi`) and works without the interface, `SysMonPB_Settings.pbi` saves the settings, `SysMonPB_Tray.pbi` is the icon next to the clock, `SysMonPB_Alerts.pbi` gives the warnings and `SysMonPB_Csv.pbi` writes the CSV file. |
+| `src` | Source code. `SysMonPB.pb` is the main file, `SysMonPB_Data.pbi` reads the figures (GPU and drive activity in `SysMonPB_Devices.pbi`, the last start in `SysMonPB_Uptime.pbi`) and works without the interface, `SysMonPB_Settings.pbi` saves the settings, `SysMonPB_Tray.pbi` is the icon next to the clock, `SysMonPB_Alerts.pbi` gives the warnings and `SysMonPB_Csv.pbi` writes the CSV file. |
 | `lib\AsmUI` | The GUI framework AsmUI |
 | `assets` | Icon, version information and fonts |
 | `docs` | Pictures for this page |

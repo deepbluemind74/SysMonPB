@@ -23,6 +23,7 @@ Das Programm ist nicht digital signiert. Windows zeigt deshalb beim ersten Start
 - **Laufwerke:** belegter und freier Platz, dazu die Auslastung jedes Laufwerks
 - **GPU:** Last jeder Grafikkarte (ab Windows 10 Version 1709)
 - **Prozesse:** CPU, Speicher, Threads, Handles sowie gelesene und geschriebene Daten je Sekunde
+- **Laufzeit:** Zeit, seit der PC eingeschaltet oder neu gestartet wurde. Mit dem Schnellstart von Windows zeigt der Task-Manager mehr, weil er ab dem letzten Neustart zählt.
 
 Alle Werte werden einmal je Sekunde aktualisiert. Wählt man in der Tabelle einen Prozess, zeigen die Diagramme diesen statt des ganzen Rechners; Laufwerke und GPU gelten immer für den ganzen Rechner.
 
@@ -93,7 +94,7 @@ In der PureBasic-IDE öffnet man `src\SysMonPB.pb` und übersetzt es dort. Wer d
 
 | Ordner | Inhalt |
 |---|---|
-| `src` | Quelltext. `SysMonPB.pb` ist die Hauptdatei, `SysMonPB_Data.pbi` liest die Messwerte (GPU und Aktivität der Laufwerke in `SysMonPB_Devices.pbi`) und kommt ohne Oberfläche aus, `SysMonPB_Settings.pbi` speichert die Einstellungen, `SysMonPB_Tray.pbi` ist das Symbol neben der Uhr, `SysMonPB_Alerts.pbi` warnt und `SysMonPB_Csv.pbi` schreibt die CSV-Datei. |
+| `src` | Quelltext. `SysMonPB.pb` ist die Hauptdatei, `SysMonPB_Data.pbi` liest die Messwerte (GPU und Aktivität der Laufwerke in `SysMonPB_Devices.pbi`, den letzten Start in `SysMonPB_Uptime.pbi`) und kommt ohne Oberfläche aus, `SysMonPB_Settings.pbi` speichert die Einstellungen, `SysMonPB_Tray.pbi` ist das Symbol neben der Uhr, `SysMonPB_Alerts.pbi` warnt und `SysMonPB_Csv.pbi` schreibt die CSV-Datei. |
 | `lib\AsmUI` | Das GUI-Framework AsmUI |
 | `assets` | Symbol, Versionsangaben und Schriften |
 | `docs` | Bilder für diese Seite |

@@ -87,7 +87,9 @@ Structure sysmon_stats
   processes.i
   threads.i
   handles.i
-  uptime.q        ; seconds since Windows started
+  uptime.q        ; seconds since the PC was switched on or restarted, sleep included
+  uptimeall.q     ; the same as Windows counts it; larger after Fast Startup
+  awake.q         ; uptime without sleep, -1 = unknown
   netin.d         ; bytes a second, received and sent, over the last few seconds
   netout.d
   netintotal.q    ; bytes since the adapters started
@@ -259,10 +261,11 @@ Global _gSysmonMicrocode.s, _gSysmonInstructions.s
 Global NewList _gSysmonCaches.sysmon_cache()
 
 XIncludeFile "SysMonPB_Devices.pbi"
+XIncludeFile "SysMonPB_Uptime.pbi"
 
 ; the API functions, looked up once (all present since Windows 7)
 Procedure _SysmonInit()
-  Protected k, ip
+  Protected k, ip, GetTickCount64._SysmonGetTickCount64
   If _gSysmonReady : ProcedureReturn : EndIf
   k = OpenLibrary(#PB_Any, "kernel32.dll")
   If k
@@ -274,6 +277,8 @@ Procedure _SysmonInit()
     _gSysmonP32First = GetFunction(k, "Process32FirstW")
     _gSysmonP32Next = GetFunction(k, "Process32NextW")
     _gSysmonPTimes = GetFunction(k, "GetProcessTimes")
+    _gSysmonUnbiased = GetFunction(k, "QueryUnbiasedInterruptTime")
+    GetTickCount64 = _gSysmonTick : If GetTickCount64 : _SysmonFindStart(GetTickCount64() / 1000) : EndIf
   EndIf
   k = OpenLibrary(#PB_Any, "ntdll.dll")
   If k
@@ -801,7 +806,7 @@ Procedure Sysmon_Read(*out.sysmon_stats)
     *out\commit = perf\CommitTotal * perf\PageSize
     *out\commitlimit = perf\CommitLimit * perf\PageSize
   EndIf
-  If GetTickCount64 : *out\uptime = GetTickCount64() / 1000 : EndIf
+  If GetTickCount64 : _SysmonUptime(*out, GetTickCount64() / 1000) : EndIf
   _SysmonDrives(*out)
   UnlockMutex(_gSysmonLock)
 EndProcedure

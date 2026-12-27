@@ -120,7 +120,14 @@ Procedure.s TipHandles()
 EndProcedure
 
 Procedure.s TipUp()
-  ProcedureReturn Both("Time since Windows was started.", "Zeit, seit Windows gestartet wurde.")
+  Protected text.s = Both("Time since the PC was switched on or restarted. Sleep counts too.", "Zeit, seit der PC eingeschaltet oder neu gestartet wurde. Auch der Energiesparmodus zählt mit.")
+  If *gLast
+    If *gLast\awake >= 0 And *gLast\uptime - *gLast\awake >= 60 : text + Both("|Awake for ", "|Davon wach: ") + Uptime(*gLast\awake) + "." : EndIf
+    If *gLast\uptimeall - *gLast\uptime >= 60
+      text + Both("|Task Manager shows " + Uptime(*gLast\uptimeall) + ": Because of Fast Startup, it counts from the last restart.", "|Der Task-Manager zeigt " + Uptime(*gLast\uptimeall) + ": Wegen des Schnellstarts zählt er ab dem letzten Neustart.")
+    EndIf
+  EndIf
+  ProcedureReturn text
 EndProcedure
 
 Procedure.s TipCommit()

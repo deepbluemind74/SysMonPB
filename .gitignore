@@ -1,0 +1,23 @@
+# Build output
+/dist/
+*.exe
+*.zip
+
+# PureBasic
+PureBasic_Compilation*.exe
+PureBasic.asm
+PureBasic.c
+project.cfg
+*.pb.cfg
+*.pbi.cfg
+
+# Temporary files
+*.bak
+*.tmp
+*.log
+Thumbs.db
+desktop.ini
+
+# Local settings
+.claude/
+.vscode/

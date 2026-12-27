@@ -1,0 +1,25 @@
+1 VERSIONINFO
+ FILEVERSION 2,1,0,0
+ PRODUCTVERSION 2,1,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040704B0"
+    BEGIN
+      VALUE "FileDescription", "Systemmonitor"
+      VALUE "FileVersion", "2.1.0.0"
+      VALUE "InternalName", "SysMonPB"
+      VALUE "OriginalFilename", "SysMonPB.exe"
+      VALUE "ProductName", "SysMonPB"
+      VALUE "ProductVersion", "2.1.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x407, 1200
+  END
+END

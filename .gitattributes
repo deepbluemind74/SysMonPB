@@ -1,0 +1,13 @@
+# Keep every byte: PureBasic sources are UTF-8 with BOM and CRLF
+* -text
+
+*.pb   linguist-language=PureBasic
+*.pbi  linguist-language=PureBasic
+lib/** linguist-vendored
+
+*.obj  binary
+*.lib  binary
+*.dll  binary
+*.ico  binary
+*.ttf  binary
+*.jpg  binary

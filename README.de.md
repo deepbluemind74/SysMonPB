@@ -1,0 +1,99 @@
+# SysMonPB
+
+*[English](README.md)*
+
+SysMonPB ist ein Systemmonitor für Windows mit 40 Designs, vom schlichten dunklen Fenster bis zur Steampunk-Instrumententafel. Er besteht aus einem einzigen Programm von etwa 4 MB und braucht weder Installation noch Laufzeitumgebung. Geschrieben ist er in **PureBasic**, die Oberfläche stammt von [AsmUI](https://github.com/deepbluemind74/AsmUI).
+
+![SysMonPB im dunklen Design](docs/images/dark.de.jpg)
+
+## Herunterladen
+
+1. Die ZIP-Datei vom [neuesten Release](https://github.com/deepbluemind74/SysMonPB/releases/latest) laden und entpacken.
+2. `SysMonPB.exe` starten.
+
+Nötig ist Windows 10 (ab Version 1703) mit 64 Bit. Getestet ist SysMonPB unter Windows 10 (22H2), unter Windows 11 noch nicht.
+
+Das Programm ist nicht digital signiert. Windows zeigt deshalb beim ersten Start eventuell eine Warnung.
+
+## Was es anzeigt
+
+- **CPU:** Gesamtlast, Last und Takt jedes logischen Prozessors, dazu Angaben wie Kerne, Caches und Befehlssätze
+- **Speicher:** belegt, frei und zugesichert
+- **Netzwerk:** empfangene und gesendete Daten je Sekunde, alle Netzwerkkarten zusammen
+- **Laufwerke:** belegter und freier Platz
+- **Prozesse:** CPU, Speicher, Threads, Handles sowie gelesene und geschriebene Daten je Sekunde
+
+Alle Werte werden einmal je Sekunde aktualisiert. Wählt man in der Tabelle einen Prozess, zeigen die Diagramme diesen statt des ganzen Rechners.
+
+## Was man damit machen kann
+
+- **Prozesse suchen und sortieren,** ihren Dateipfad öffnen, Name oder PID kopieren
+- **Einen Prozess beenden,** zusammen mit allem, was er gestartet hat. SysMonPB fragt vorher nach und weigert sich, wenn Windows ohne einen dieser Prozesse abstürzen würde.
+- **Wie der Task-Manager zählen:** ein Schalter im Menü, damit sich die Werte mit denen des Task-Managers vergleichen lassen
+- **Diagramme kopieren, speichern oder drucken**
+- **Zoomen** von 75 bis 300 %, zusätzlich zur Skalierung von Windows
+- **Deutsch und Englisch,** mit einem Tooltip zu jeder Anzeige
+
+## Designs
+
+Zehn Designs sind schlichte Fenster: System (richtet sich nach Windows), Dunkel, Hell, Mitternacht, Terminal, Ozean, Rose, Hoher Kontrast, Papier und Wald. Die übrigen 30 gehören zu neun Gruppen, und jedes davon hat eine eigene Anordnung. Einige Beispiele:
+
+| | |
+|---|---|
+| ![Steampunk: Hauptinstrument](docs/images/steampunk.de.jpg)<br>Steampunk: Hauptinstrument | ![Spaceship: Hologramm-Cockpit](docs/images/spaceship-hologram.de.jpg)<br>Spaceship: Hologramm-Cockpit |
+| ![Spaceship: Flugdisplay](docs/images/spaceship-flight.de.jpg)<br>Spaceship: Flugdisplay | ![Biohazard: Hochsicherheitslabor](docs/images/biohazard.de.jpg)<br>Biohazard: Hochsicherheitslabor |
+| ![Submarine: Tauchkapsel](docs/images/submarine.de.jpg)<br>Submarine: Tauchkapsel | ![Cockpit: Bordingenieur](docs/images/cockpit.de.jpg)<br>Cockpit: Bordingenieur |
+| ![Audio: Mischpult](docs/images/audio.de.jpg)<br>Audio: Mischpult | ![Blueprint: Datenblatt](docs/images/blueprint.de.jpg)<br>Blueprint: Datenblatt |
+| ![Notebook: Abgerissenes Blatt](docs/images/notebook.de.jpg)<br>Notebook: Abgerissenes Blatt | ![Kids: Sonnentag](docs/images/kids.de.jpg)<br>Kids: Sonnentag |
+
+Das Programm ist sparsam. Auf dem Testrechner (20 logische Prozessoren, Fenster mit 1400 × 800 Punkten) brauchte das schlichte Design „Dunkel“ etwa 1 % eines logischen Prozessors und 8 MB RAM (Arbeitssatz). Die gemessenen aufwendigen Designs lagen bei 2 bis 5 % und bis zu 30 MB.
+
+## Bedienung
+
+Das Design wählt man oben in der Liste. Alles andere steht im Menü, das sich mit einem Rechtsklick öffnet; die Einträge hängen davon ab, wo man klickt. Das Programm startet auf Englisch, auf Deutsch umschalten lässt es sich unter *Language*, dann *Deutsch*. Design, Sprache und Zoom werden nicht gespeichert, jeder Start beginnt also mit den Standardwerten.
+
+| Taste oder Maus | Wirkung |
+|---|---|
+| F5 | Aktualisieren |
+| F11 oder Doppelklick auf eine freie Stelle | Vollbild |
+| Strg+F | Prozess suchen |
+| Strg+1 bis Strg+9 | Nach Spalte sortieren |
+| Strg+Plus, Strg+Minus, Strg+0 oder Strg+Mausrad | Zoom |
+| Esc | Rückfrage oder Suche schließen, sonst beenden |
+
+SysMonPB braucht keine Administratorrechte. Manche Prozesse lässt Windows allerdings nur einen Administrator beenden; dafür gibt es im Menü *Als Administrator neu starten*.
+
+## Selbst übersetzen
+
+Nötig ist **PureBasic 6.50 x64**. Alles andere liegt in diesem Repository.
+
+```powershell
+git clone https://github.com/deepbluemind74/SysMonPB.git
+cd SysMonPB
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+Danach liegt das Programm unter `dist\SysMonPB.exe`. Ist PureBasic nicht im üblichen Ordner installiert, hilft `-Compiler "Pfad\zu\pbcompiler.exe"`. Mit `-Zip` entsteht zusätzlich das Archiv für ein Release.
+
+In der PureBasic-IDE öffnet man `src\SysMonPB.pb` und übersetzt es dort. Wer die Optionen selbst einstellt, schaltet **Threadsicheres Executable** und die **DPI-Unterstützung** ein.
+
+| Ordner | Inhalt |
+|---|---|
+| `src` | Quelltext. `SysMonPB.pb` ist die Hauptdatei, `SysMonPB_Data.pbi` liest die Messwerte und kommt ohne Oberfläche aus. |
+| `lib\AsmUI` | Das GUI-Framework AsmUI |
+| `assets` | Symbol, Versionsangaben und Schriften |
+| `docs` | Bilder für diese Seite |
+
+Jede Gruppe von Designs hat eine eigene Datei, zum Beispiel `SysMonPB_Steam.pbi`. Die Kommentare im Quelltext sind überwiegend auf Deutsch.
+
+## Schriften
+
+Viele Designs nutzen Schriften, die mit Windows oder anderen Programmen kommen. Fehlt eine davon auf dem Rechner, springt eine ähnliche freie Schrift ein, die im Programm steckt. Installiert wird dabei nichts.
+
+## Lizenz
+
+SysMonPB steht unter der [MIT-Lizenz](LICENSE.txt). Einige Bestandteile haben eigene Lizenzen:
+
+- **AsmUI:** [MIT-Lizenz](lib/AsmUI/LICENSE.txt)
+- **expat,** der XML-Parser in PureBasic: [MIT-Lizenz](lib/AsmUI/THIRD-PARTY.txt)
+- **Schriften:** [SIL Open Font License, GUST Font License und Bitstream-Vera-Lizenz](assets/fonts/LICENSES.txt)

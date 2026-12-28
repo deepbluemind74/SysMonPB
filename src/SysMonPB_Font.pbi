@@ -1,6 +1,6 @@
 ﻿; Schriften. Ist die Schrift eines Designs auf dem Rechner vorhanden, wird sie benutzt. Fehlt sie, springt eine freie Schrift ein,
 ; die im Programm steckt und dieselben Maße hat, siehe Ordner assets\fonts. Installiert wird dabei nichts.
-;   AsmUI zeichnet mit DirectWrite. Das kennt nur installierte Schriften, deshalb bekommt es die eingebauten in FontHook() untergeschoben
+;   AsmUI bekommt die eingebauten mit AUI::FontFromMemory(), siehe FontName()
 ;   Die Hintergrundbilder entstehen mit VectorDrawing (GDI+), das sie gar nicht annimmt. Dort zeichnet FaceText() die Umrisse selbst
 ; Wird von SysMonPB.pb eingebunden, läuft im Hauptthread.
 
@@ -11,7 +11,7 @@ Structure OWNFONT
   *normal : *normalEnd : *bold : *boldEnd
   missing.i                               ; 1 = die eigentliche Schrift gibt es hier nicht
   added.i                                 ; 1 = für GDI angemeldet
-  *collection                             ; IDWriteFontCollection1 nur mit dieser Schrift
+  loaded.i                                ; 1 = AsmUI kennt sie, -1 = AsmUI kann sie nicht lesen
 EndStructure
 
 Structure DRAWFACE                            ; eine Schrift für VectorDrawing
@@ -21,11 +21,6 @@ EndStructure
 
 #FaceEm = 2048
 
-Prototype.l DW_Factory(type.l, *iid, *out)
-Prototype.l DW_One(*this, a)
-Prototype.l DW_Two(*this, a, b)
-Prototype.l DW_File(*this, *factory, *font, size.l, *owner, *out)
-Prototype.l DW_Format(*this, *family, *collection, weight.l, style.l, stretch.l, size.f, *locale, *out)
 Prototype.l GDI_Index(dc, *text, count.l, *index, flags.l)
 Prototype.i GDI_AddFont(*font, size.l, reserved, *count)
 
@@ -37,11 +32,6 @@ Procedure.i Ascii7(name.s)
 EndProcedure
 
 Global NewMap gOwnFont.OWNFONT(), NewMap gFaceList.DRAWFACE(), *gFaceNow.DRAWFACE, gFaceSize.d, gFaceDC, gFontFound
-Global *gDwFactory, *gDwLoader, gDwFormat.DW_Format
-
-Macro DwCall(object, index)
-  PeekI(PeekI(object) + (index) * SizeOf(Integer))
-EndMacro
 
 Procedure.l FontSeen(*font, *metric, type.l, param)
   gFontFound = 1
@@ -55,71 +45,32 @@ Procedure FontInstalled(name.s)
   ProcedureReturn Bool(gFontFound And #FontForce = 0)
 EndProcedure
 
-; ---------------------------------------------------------------- DirectWrite
+; ---------------------------------------------------------------- AsmUI
 
-; Die Nummern sind die Plätze der Funktionen in IDWriteFactory5, IDWriteInMemoryFontFileLoader und IDWriteFontSetBuilder1
-Procedure FontCollection(*o.OWNFONT)
-  Protected one.DW_One, two.DW_Two, load.DW_File, *file, *builder, *set, i, *from, *till, ok
-  one = DwCall(*gDwFactory, 43) : If one(*gDwFactory, @*builder) Or *builder = 0 : ProcedureReturn : EndIf      ; CreateFontSetBuilder
-  For i = 0 To 1
-    *from = *o\normal : *till = *o\normalEnd : If i : *from = *o\bold : *till = *o\boldEnd : EndIf
-    If *from = 0 : Continue : EndIf
-    ; mit einem Besitzer legt DirectWrite keine Kopie an: Die Schrift steht ja ständig im Programm
-    load = DwCall(*gDwLoader, 4) : *file = 0
-    If load(*gDwLoader, *gDwFactory, *from, *till - *from, *gDwFactory, @*file) = 0 And *file
-      one = DwCall(*builder, 7) : If one(*builder, *file) = 0 : ok = 1 : EndIf      ; AddFontFile
-      one = DwCall(*file, 2) : one(*file, 0)                                      ; Release
-    EndIf
-  Next
-  one = DwCall(*builder, 6)               ; CreateFontSet
-  If ok And one(*builder, @*set) = 0 And *set
-    two = DwCall(*gDwFactory, 37) : If two(*gDwFactory, *set, @*o\collection) : *o\collection = 0 : EndIf      ; CreateFontCollectionFromFontSet
-    one = DwCall(*set, 2) : one(*set, 0)
-  EndIf
-  one = DwCall(*builder, 2) : one(*builder, 0)
-EndProcedure
-
-; steht an der Stelle von IDWriteFactory::CreateTextFormat
-Procedure.l FontFormat(*this, *family, *collection, weight.l, style.l, stretch.l, size.f, *locale, *out)
-  Protected *o.OWNFONT
-  If *family And *collection = 0
-    *o = FindMapElement(gOwnFont(), PeekS(*family))
-    If *o And *o\missing
-      If *o\collection = 0 : FontCollection(*o) : EndIf
-      If *o\collection : *family = @*o\face : *collection = *o\collection : EndIf
-    EndIf
-  EndIf
-  ProcedureReturn gDwFormat(*this, *family, *collection, weight, style, stretch, size, *locale, *out)
-EndProcedure
-
-; braucht Windows 10 ab Version 1703; davor nimmt Windows wie bisher irgendeine andere Schrift
-Procedure FontHook()
-  Protected dll = LoadLibrary_("dwrite.dll"), create.DW_Factory, one.DW_One, *slot, was.l
-  If dll = 0 : ProcedureReturn : EndIf
-  create = GetProcAddress_(dll, Ascii7("DWriteCreateFactory"))
-  If create = 0 : ProcedureReturn : EndIf
-  If create(0, ?IID_IDWriteFactory5, @*gDwFactory) Or *gDwFactory = 0 : ProcedureReturn : EndIf
-  one = DwCall(*gDwFactory, 44) : If one(*gDwFactory, @*gDwLoader) Or *gDwLoader = 0 : ProcedureReturn : EndIf      ; CreateInMemoryFontFileLoader
-  one = DwCall(*gDwFactory, 13) : If one(*gDwFactory, *gDwLoader) : ProcedureReturn : EndIf                         ; RegisterFontFileLoader
-  *slot = PeekI(*gDwFactory) + 15 * SizeOf(Integer)
-  If VirtualProtect_(*slot, SizeOf(Integer), #PAGE_READWRITE, @was)
-    gDwFormat = PeekI(*slot) : PokeI(*slot, @FontFormat()) : VirtualProtect_(*slot, SizeOf(Integer), was, @was)
-  EndIf
-EndProcedure
-
-; vor AUI::Init() aufrufen
 Procedure FontStart()
-  Protected name.s, missing
+  Protected name.s
   Restore OwnFonts
   Repeat
     Read.s name : If name = "" : Break : EndIf
     AddMapElement(gOwnFont(), name)
     With gOwnFont()
       Read.s \face : Read.i \normal : Read.i \normalEnd : Read.i \bold : Read.i \boldEnd
-      \missing = 1 - FontInstalled(name) : missing + \missing
+      \missing = 1 - FontInstalled(name)
     EndWith
   ForEver
-  If missing : FontHook() : EndIf
+EndProcedure
+
+; der Name, unter dem AsmUI die Schrift findet: ihr eigener oder der eingebauten dafür. Erst nach AUI::Init() aufrufen
+Procedure.s FontName(name.s)
+  Protected *o.OWNFONT = FindMapElement(gOwnFont(), name), font
+  If *o = 0 Or *o\missing = 0 : ProcedureReturn name : EndIf
+  If *o\loaded = 0
+    *o\loaded = -1                        ; die Handles bleiben bestehen, die Schriften gelten bis zum Ende
+    font = AUI::FontFromMemory(*o\normal, *o\normalEnd - *o\normal, 0, 0, 0) : If font : *o\loaded = 1 : EndIf
+    If *o\bold : AUI::FontFromMemory(*o\bold, *o\boldEnd - *o\bold, 0, 0, 0) : EndIf
+  EndIf
+  If *o\loaded = 1 : ProcedureReturn *o\face : EndIf
+  ProcedureReturn name
 EndProcedure
 
 ; ---------------------------------------------------------------- VectorDrawing
@@ -253,8 +204,6 @@ Procedure.d FaceParagraph(text.s, width.d, draw)
 EndProcedure
 
 DataSection
-  IID_IDWriteFactory5:
-  Data.l $958DB99A : Data.w $BE2A, $4F09 : Data.b $AF, $7D, $65, $18, $98, $03, $D1, $D3
   OwnFonts:                               ; Schrift des Designs, die eingebaute dafür, ihre Daten: normal, fett
   Data.s "Segoe UI", "SysMon Text" : Data.i ?F0, ?F0End, ?B0, ?B0End
   Data.s "JetBrains Mono", "SysMon Code" : Data.i ?F1, ?F1End, ?B1, ?B1End

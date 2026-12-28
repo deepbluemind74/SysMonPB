@@ -234,11 +234,11 @@ Procedure UseTheme(index)
     th\red = th\accent : th\onred = th\onaccent : th\focus = th\accent : th\steam = 0 : th\ship = 0
   EndIf
   If gFontUi : AUI::ObjectFree(gFontUi) : AUI::ObjectFree(gFontSemi) : AUI::ObjectFree(gFontNum) : AUI::ObjectFree(gFontBold) : EndIf
-  gFontUi = AUI::FontCreate(th\font, 400, 0, 0)
-  gFontSemi = AUI::FontCreate(th\font, 600, 0, 0)
-  gFontBold = AUI::FontCreate(th\font, 700, 0, 0)
-  gFontNum = AUI::FontCreate(th\font, 400, 0, AUI::#Font_Tabular)
-  If gFontArial = 0 : gFontArial = AUI::FontCreate("Arial", 400, 0, 0) : gFontArialBold = AUI::FontCreate("Arial", 700, 0, 0) : EndIf
+  gFontUi = AUI::FontCreate(FontName(th\font), 400, 0, 0)
+  gFontSemi = AUI::FontCreate(FontName(th\font), 600, 0, 0)
+  gFontBold = AUI::FontCreate(FontName(th\font), 700, 0, 0)
+  gFontNum = AUI::FontCreate(FontName(th\font), 400, 0, AUI::#Font_Tabular)
+  If gFontArial = 0 : gFontArial = AUI::FontCreate(FontName("Arial"), 400, 0, 0) : gFontArialBold = AUI::FontCreate(FontName("Arial"), 700, 0, 0) : EndIf
   gFontChart = gFontArial : gHand = 0 : gGrow = 1
   If th\ship >= 17 : gFontChart = gFontUi : EndIf      ; in den gezeichneten Designs ist auch das Diagramm beschriftet wie der Rest
   If th\ship >= 21 : gHand = 1 + Bool(th\ship >= 25) : EndIf
@@ -776,7 +776,7 @@ Procedure TiltedLabel(*c.CHART, index, text.s, angle.f)
   If *c\tilted(index) And *c\tiltedText(index) <> text : AUI::ObjectFree(*c\tilted(index)) : *c\tilted(index) = 0 : EndIf
   If *c\tilted(index) = 0
     svg = "<svg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'><text transform='translate(68 16) rotate(-" + StrF(angle, 3) +
-          ")' x='0' y='9.5' text-anchor='end' font-family='Arial' font-size='10' fill='currentColor'>" + text + "</text></svg>"
+          ")' x='0' y='9.5' text-anchor='end' font-family='" + FontName("Arial") + "' font-size='10' fill='currentColor'>" + text + "</text></svg>"
     *c\tilted(index) = AUISvg::Parse(svg) : *c\tiltedText(index) = text
   EndIf
   ProcedureReturn *c\tilted(index)

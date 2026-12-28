@@ -10,7 +10,7 @@ CompilerIf #PB_Compiler_OS <> #PB_OS_Windows Or #PB_Compiler_Processor <> #PB_Pr
 CompilerEndIf
 
 DeclareModule AUI
-  #Version = 10601 ; muss zu AUI::Version() passen, sonst stammen .pbi und .obj aus verschiedenen Builds
+  #Version = 10700 ; muss zu AUI::Version() passen, sonst stammen .pbi und .obj aus verschiedenen Builds
 
   ; Ergebnis von AUI::LastError()
   #ErrorCode_None = 0 ; alles in Ordnung
@@ -38,6 +38,7 @@ DeclareModule AUI
   #ErrorCode_WrongVersion = 22 ; asmui_svg.dll und asmui.dll stammen aus verschiedenen Versionen
   #ErrorCode_InvalidPicture = 23 ; kein Bild, das sich lesen lässt, oder abgeschnitten
   #ErrorCode_NotAsked = 24 ; CustomRow() geht nur während #Custom_Row
+  #ErrorCode_InvalidFont = 25 ; keine Schrift, die sich lesen lässt, oder abgeschnitten
 
   #Event = #PB_Event_FirstCustomValue + $4155 ; meldet WaitWindowEvent(), EventData() ist das Handle
 
@@ -46,7 +47,7 @@ DeclareModule AUI
   #Event_Change = #PB_EventType_FirstCustomValue + 2 ; der Benutzer hat Wert oder Text geändert
   #Event_Theme = #PB_EventType_FirstCustomValue + 3 ; Windows hat andere Farben, EventData() ist eine View
   #Event_Sort = #PB_EventType_FirstCustomValue + 4 ; der Benutzer hat eine Tabelle sortiert
-  #Event_Zoom = #PB_EventType_FirstCustomValue + 5 ; der Benutzer hat ein Diagramm vergrößert oder verschoben
+  #Event_Zoom = #PB_EventType_FirstCustomValue + 5 ; der Benutzer hat ein Diagramm vergrößert oder verschoben oder den Zoom einer View geändert
   #Event_Close = #PB_EventType_FirstCustomValue + 6 ; der Benutzer will eine Seite schließen, EventData() ist die Seite
   #Event_Move = #PB_EventType_FirstCustomValue + 7 ; der Benutzer hat einen Reiter verschoben, EventData() ist seine Seite
   #Event_Drop = #PB_EventType_FirstCustomValue + 8 ; der Benutzer hat etwas abgelegt, EventData() ist das Ziel
@@ -91,6 +92,7 @@ DeclareModule AUI
   #Custom_Menu = 13 ; Kontextmenü gewünscht: Value = 0 mit der Maus, 1 mit der Tastatur
   #Custom_Row = 14 ; nur #Role_List: Was steht in Zeile Value? Die Antwort gibt CustomRow()
   #Custom_RowShow = 15 ; nur #Role_List: Zeile Value soll in den sichtbaren Teil rollen
+  #Custom_DoubleClick = 16 ; Doppelklick mit links, kommt nach dem zweiten #Custom_MouseDown
   #State_Hover = 1 ; die Maus steht darüber
   #State_Pressed = 2 ; gedrückt, mit der Maus oder der Leertaste
   #State_Focused = 4 ; hat den Tastaturfokus
@@ -149,6 +151,7 @@ DeclareModule AUI
     PictureFromImage.i(image.i) As "AUI_PictureFromImage"
     PictureWidth.f(picture.i) As "AUI_PictureWidth"
     PictureHeight.f(picture.i) As "AUI_PictureHeight"
+    FontFromMemory.i(memory.i, size.l, weight.l, spacing.f, flags.l) As "AUI_FontFromMemory"
     FontCreate.i(family.s, weight.l, spacing.f, flags.l) As "AUI_FontCreate"
     FontTextWidth.f(font.i, size.f, text.s) As "AUI_FontTextWidth"
     FontTextHeight.f(font.i, size.f, text.s, width.f) As "AUI_FontTextHeight"
@@ -167,6 +170,11 @@ DeclareModule AUI
     ControlGetValue.l(control.i) As "AUI_ControlGetValue"
     ControlSetRange.l(control.i, minimum.l, maximum.l) As "AUI_ControlSetRange"
     ControlResize.l(control.i, x.l, y.l, width.l, height.l) As "AUI_ControlResize"
+    ControlGetX.l(control.i) As "AUI_ControlGetX"
+    ControlGetY.l(control.i) As "AUI_ControlGetY"
+    ControlGetWidth.l(control.i) As "AUI_ControlGetWidth"
+    ControlGetHeight.l(control.i) As "AUI_ControlGetHeight"
+    ControlGetVisible.l(control.i) As "AUI_ControlGetVisible"
     ControlShow.l(control.i, visible.l) As "AUI_ControlShow"
     ControlEnable.l(control.i, enabled.l) As "AUI_ControlEnable"
     ControlFocus.l(control.i) As "AUI_ControlFocus"
@@ -196,6 +204,10 @@ DeclareModule AUI
     PathCurve.l(x1.f, y1.f, x2.f, y2.f, x.f, y.f) As "AUI_PathCurve"
     PathArc.l(x.f, y.f, radius.f, start.f, sweep.f) As "AUI_PathArc"
     PathClose.l() As "AUI_PathClose"
+    PathGradient.l(x1.f, y1.f, x2.f, y2.f, color2.l) As "AUI_PathGradient"
+    PathGradientRadial.l(x.f, y.f, radius.f, color2.l) As "AUI_PathGradientRadial"
+    PathGradientColor.l(position.f, color.l) As "AUI_PathGradientColor"
+    PathDash.l(dash.f, gap.f, offset.f) As "AUI_PathDash"
     PathFill.l(color.l) As "AUI_PathFill"
     PathStroke.l(color.l, width.f) As "AUI_PathStroke"
     EditorCreate.i(view.i, x.l, y.l, width.l, height.l, text.s) As "AUI_EditorCreate"
@@ -288,6 +300,7 @@ DeclareModule AUI
     ViewCreate.i(parent.i, x.l, y.l, width.l, height.l) As "AUI_ViewCreate"
     ViewResize.l(view.i, x.l, y.l, width.l, height.l) As "AUI_ViewResize"
     ViewSetZoom.l(view.i, percent.l) As "AUI_ViewSetZoom"
+    ViewEnableZoom.l(view.i, on.l) As "AUI_ViewEnableZoom"
     ViewGetZoom.l(view.i) As "AUI_ViewGetZoom"
     ViewGetFocus.i(view.i) As "AUI_ViewGetFocus"
     ViewWindow.i(view.i) As "AUI_ViewWindow"

@@ -1,4 +1,4 @@
-# AsmUI 1.6.1 – Referenz
+# AsmUI 1.7.0 – Referenz
 
 AsmUI zeichnet moderne Controls in normale PureBasic-Fenster. Es gehört zum Programm, eine DLL ist
 nicht nötig. Voraussetzung: PureBasic 6.50 x64 mit ASM- oder C-Backend, Windows 10 oder neuer. Für C, C# und andere
@@ -84,6 +84,7 @@ freigegebenes Handle führt nie zum Absturz.
 | `#ErrorCode_WrongVersion` | asmui_svg.dll und asmui.dll stammen aus verschiedenen Versionen |
 | `#ErrorCode_InvalidPicture` | kein Bild, das sich lesen lässt, oder abgeschnitten |
 | `#ErrorCode_NotAsked` | CustomRow() geht nur während #Custom_Row |
+| `#ErrorCode_InvalidFont` | keine Schrift, die sich lesen lässt, oder abgeschnitten |
 
 ## Ereignisse
 
@@ -97,7 +98,7 @@ Programm selbst setzt. Eine Ausnahme ist `#Event_Theme`, siehe „Hoher Kontrast
 | `#Event_Change` | der Benutzer hat Wert oder Text geändert |
 | `#Event_Theme` | Windows hat andere Farben, EventData() ist eine View |
 | `#Event_Sort` | der Benutzer hat eine Tabelle sortiert |
-| `#Event_Zoom` | der Benutzer hat ein Diagramm vergrößert oder verschoben |
+| `#Event_Zoom` | der Benutzer hat ein Diagramm vergrößert oder verschoben oder den Zoom einer View geändert |
 | `#Event_Close` | der Benutzer will eine Seite schließen, EventData() ist die Seite |
 | `#Event_Move` | der Benutzer hat einen Reiter verschoben, EventData() ist seine Seite |
 | `#Event_Drop` | der Benutzer hat etwas abgelegt, EventData() ist das Ziel |
@@ -224,6 +225,26 @@ AUI::ViewSetZoom(view, 125)                      ; alles in der View um ein Vier
 AUI::ViewSetZoom(view, AUI::ViewGetZoom(view) - 25) ; eine Stufe kleiner, zum Beispiel für Strg und Minus
 ```
 
+### ViewEnableZoom
+
+`Ergebnis.l = AUI::ViewEnableZoom(view.i, on.l)`
+
+Lässt den Benutzer den Zoom der View mit Strg+Mausrad ändern (on <> 0), am Anfang ist es aus. Eine Raste ändert ihn um
+10 Prozent, die Grenzen sind die von ViewSetZoom. Danach kommt #Event_Zoom mit der View in EventData(), dort ordnet das
+Programm neu an, was nicht in einem Layout liegt. Es gilt überall in der View, auch über einem eigenen Control.
+Ausgeschaltet bekommt das Fenster des Programms #WM_MOUSEWHEEL.
+
+**Ausgabe:** 1, bei Fehler 0
+
+```purebasic
+AUI::ViewEnableZoom(view, #True)                 ; Strg+Mausrad vergrößert und verkleinert
+
+; in der Hauptschleife
+If EventType() = AUI::#Event_Zoom And EventData() = view
+  Debug AUI::ViewGetZoom(view)                   ; jetzt anordnen, was nicht in einem Layout liegt
+EndIf
+```
+
 ### ViewGetFocus
 
 `Ergebnis.i = AUI::ViewGetFocus(view.i)`
@@ -269,6 +290,26 @@ Fenster, werden seine Views von selbst frei.
 hinweis = AUI::LabelCreate(view, 20, 20, 200, 24, "Nur kurz zu sehen", AUI::#Label_Left)
 AUI::ObjectFree(hinweis)
 ```
+
+### Eine View als Bild
+
+Schickt das Programm dem Fenster einer View `#WM_PRINTCLIENT`, zeichnet sie sich in ein Bild, zum Speichern oder Drucken:
+
+```purebasic
+GetClientRect_(AUI::ViewWindow(view), @innen.RECT)
+CreateImage(0, innen\right, innen\bottom, 24)
+dc = StartDrawing(ImageOutput(0))
+SendMessage_(AUI::ViewWindow(view), #WM_PRINTCLIENT, dc, #PRF_CLIENT)
+StopDrawing()
+SaveImage(0, "fenster.bmp")
+```
+
+- **Das Bild** ist genau das, was auf dem Bildschirm steht, in echten Pixeln. Es ist auch dann vollständig, wenn die View verdeckt oder
+  versteckt ist.
+- **Nicht dabei** sind Gadgets des Programms und was gerade darüber offen ist, also Menüs, Klapplisten und Tooltips. Was aus einem
+  Scrollbereich herausragt, fehlt wie auf dem Bildschirm.
+- **Drucken:** Die View vergrößert sich dabei nicht selbst. Erst in ein Bild zeichnen, dann dieses mit `DrawImage()` in der gewünschten
+  Größe auf `PrinterOutput()`.
 
 ## Controls anlegen
 
@@ -585,6 +626,56 @@ nächsten Änderung wieder seinen Platz. Die Seite eines Reiters liegt immer unt
 AUI::ControlResize(speichern, 20, 80, 200, 40)
 ```
 
+### ControlGetX
+
+`Ergebnis.l = AUI::ControlGetX(control.i)`
+
+Waagerechte Lage eines Controls, gezählt wie bei ControlResize: ab der Ecke der View oder dessen, worin es liegt, also des
+Scrollbereichs, der Seite oder des Gruppenrahmens. Es zählt, wo es gerade liegt, auch wenn ein Layout es dorthin gelegt hat.
+Zoom und Scrollen ändern daran nichts.
+
+**Ausgabe:** x, bei Fehler 0
+
+```purebasic
+AUI::ControlResize(speichern, AUI::ControlGetX(speichern) + 10, AUI::ControlGetY(speichern), 120, 34) ; ein Stück nach rechts
+```
+
+### ControlGetY
+
+`Ergebnis.l = AUI::ControlGetY(control.i)`
+
+Senkrechte Lage eines Controls, sonst wie ControlGetX.
+
+**Ausgabe:** y, bei Fehler 0
+
+```purebasic
+unten = AUI::ControlGetY(speichern) + AUI::ControlGetHeight(speichern) ; dort ist darunter wieder Platz
+```
+
+### ControlGetWidth
+
+`Ergebnis.l = AUI::ControlGetWidth(control.i)`
+
+Breite eines Controls, auch wenn ein Layout sie bestimmt.
+
+**Ausgabe:** Breite, bei Fehler 0
+
+```purebasic
+AUI::ControlResize(name, 20, 20, AUI::ControlGetWidth(speichern), 30)  ; so breit wie der Button
+```
+
+### ControlGetHeight
+
+`Ergebnis.l = AUI::ControlGetHeight(control.i)`
+
+Höhe eines Controls, sonst wie ControlGetWidth.
+
+**Ausgabe:** Höhe, bei Fehler 0
+
+```purebasic
+Debug AUI::ControlGetHeight(speichern)
+```
+
 ### ControlShow
 
 `Ergebnis.l = AUI::ControlShow(control.i, visible.l)`
@@ -597,6 +688,20 @@ Layout selbst geht es nicht, dort die Controls darin verstecken, und auch nicht 
 ```purebasic
 AUI::ControlShow(fehler, #False)                 ; verstecken
 AUI::ControlShow(fehler, #True)                  ; wieder zeigen
+```
+
+### ControlGetVisible
+
+`Ergebnis.l = AUI::ControlGetVisible(control.i)`
+
+Sagt, ob ein Control zu sehen ist. Ob es gerade aus dem Bild gescrollt oder verdeckt ist, zählt nicht. Bei der Seite eines
+Reiters heißt 1, dass sie gewählt ist.
+
+**Ausgabe:** 1 = zu sehen; 2 = nicht selbst versteckt, aber es liegt auf einer Seite oder in einem Bereich, der nicht zu sehen
+ist; 0 = versteckt mit ControlShow, auch bei Fehler
+
+```purebasic
+AUI::ControlShow(fehler, Bool(AUI::ControlGetVisible(fehler) = 0))     ; umschalten
 ```
 
 ### ControlEnable
@@ -663,6 +768,18 @@ AUI::ObjectFree(code)                                              ; der Editor 
 - **Welche Controls:** Label, Button, Checkbox, Schalter, Optionsfeld, Textfeld, Zahlenfeld und Editor. Listen, Tabellen, Reiter, Gruppenrahmen und
   Menüs bleiben bei der üblichen Schrift, `ControlSetFont` liefert dort `#ErrorCode_WrongType`.
 
+**Eigene Schriftdateien** lädt `FontFromMemory`, ohne sie zu installieren. Soll die Schrift in der EXE stecken, liest
+`FontFromMemory(?Schrift, ?SchriftEnde - ?Schrift, 0, 0, 0)` eine Datei, die mit `IncludeBinary` eingebunden ist.
+
+- **Name:** Jede geladene Schrift gilt bis `Shutdown()` auch unter ihrem Namen, in `FontCreate` und für Text in SVG. Sie geht vor einer
+  installierten mit demselben Namen. Es ist der Name der Familie, bei „Inter Bold“ also `Inter`.
+- **Mehrere Stärken:** Normal, fett und kursiv sind meist eigene Dateien. Alle am Anfang laden, bevor ein Control sie benutzt, dann
+  findet `FontCreate` zu jeder Stärke die richtige. Fehlt die fette Datei, macht Windows die normale künstlich fetter.
+- **Formate:** TTF, OTF und TTC, aus einer TTC gehört das Handle zur ersten Familie. Webschriften (WOFF, WOFF2) vorher umwandeln. Was
+  keine Schrift ist, ergibt `#ErrorCode_InvalidFont`.
+- **Windows:** Nötig ist Windows 10 ab Version 1703, sonst ist der Fehlercode `#ErrorCode_System`.
+- **Lizenz:** Nicht jede Schrift darf man mit einem Programm weitergeben.
+
 ### FontCreate
 
 `Ergebnis.i = AUI::FontCreate(family.s, weight.l, spacing.f, flags.l)`
@@ -670,8 +787,8 @@ AUI::ObjectFree(code)                                              ; der Editor 
 Legt eine Schrift an, für PaintSetFont und ControlSetFont. Ihre Größe steht erst dort, so genügt eine für alle Größen. Sie
 darf mit ObjectFree() freigegeben werden, sobald sie gesetzt ist: Was sie benutzt, behält sie.
 
-**Eingabe:** family = Name wie "Consolas", leer = Schrift der Controls; fehlt sie auf dem Rechner, nimmt Windows eine
-andere. weight = Stärke von 1 bis 999, 400 = normal, 700 = fett, 0 = 400; spacing = zusätzlicher Abstand hinter jedem
+**Eingabe:** family = Name wie "Consolas", leer = Schrift der Controls; gesucht wird erst unter den Schriften aus
+FontFromMemory(), dann unter den installierten. Fehlt sie überall, nimmt Windows eine andere. weight = Stärke von 1 bis 999, 400 = normal, 700 = fett, 0 = 400; spacing = zusätzlicher Abstand hinter jedem
 Zeichen, auch negativ, 0 = keiner; flags = AUI::#Font_... oder 0
 
 **Ausgabe:** Handle, bei Fehler 0
@@ -679,6 +796,31 @@ Zeichen, auch negativ, 0 = keiner; flags = AUI::#Font_... oder 0
 ```purebasic
 uhr = AUI::FontCreate("Segoe UI", 600, 0.5, AUI::#Font_Tabular)   ; halbfett, etwas gesperrt, die Ziffern springen nicht
 AUI::ControlSetFont(AUI::LabelCreate(view, 20, 20, 120, 40, "12:59:31", 0), uhr, 24)
+```
+
+### FontFromMemory
+
+`Ergebnis.i = AUI::FontFromMemory(memory.i, size.l, weight.l, spacing.f, flags.l)`
+
+Lädt eine Schrift aus dem Speicher, zum Beispiel aus IncludeBinary oder ReadFile(), und legt sie an wie FontCreate().
+Installiert wird nichts, kein anderes Programm sieht sie. Danach finden auch FontCreate() und Text in SVG sie unter
+ihrem Namen, vor einer installierten. Der Speicher darf sofort wieder frei werden.
+
+**Eingabe:** memory = Adresse einer Datei im Format TTF, OTF oder TTC, size = ihre Länge in Byte; weight = Stärke von 1 bis
+999, 0 = wie in der Datei; spacing und flags wie bei FontCreate(), eine kursive Datei bleibt ohne #Font_Italic kursiv
+
+**Ausgabe:** Handle, bei Fehler 0
+
+```purebasic
+datei = ReadFile(#PB_Any, "hausschrift.ttf")
+If datei
+  *daten = AllocateMemory(Lof(datei))
+  ReadData(datei, *daten, MemorySize(*daten))
+  CloseFile(datei)
+  schrift = AUI::FontFromMemory(*daten, MemorySize(*daten), 0, 0, 0)
+  FreeMemory(*daten)                             ; AsmUI hat eine Kopie
+  AUI::ControlSetFont(label, schrift, 20)
+EndIf
 ```
 
 ### ControlSetFont
@@ -1630,14 +1772,20 @@ beenden = AUI::MenuAdd(datei, "&Beenden")
 
 ## Tooltip
 
+An einem Eintrag eines Menüs kann er erklären, was dieser tut oder warum er gerade gesperrt ist. Bei einem Eintrag mit Untermenü ist
+er selten zu sehen, weil das Untermenü meist vorher aufgeht. Screenreader bekommen den Tooltip als Hilfetext, auch wenn ihn die
+Maus nicht zeigt.
+
 ### ControlSetTooltip
 
 `Ergebnis.l = AUI::ControlSetTooltip(control.i, text.s)`
 
 Gibt einem Control einen Tooltip. Er erscheint, wenn die Maus darauf ruht, auch wenn es gesperrt ist,
 und verschwindet bei jedem Klick und Tastendruck. Lange Texte brechen um, Chr(10) beginnt eine Zeile.
-Keinen gibt es bei Zeilen, Spalten, Scrollbereichen, Gruppenrahmen, Menüleisten, den Einträgen eines Menüs und bei
-dem, was TabsCreate liefert; die Seite eines Reiters nimmt ihn für diesen an.
+Keinen gibt es bei Zeilen, Spalten, Scrollbereichen, Gruppenrahmen, Menüleisten, Trennlinien und bei
+dem, was TabsCreate liefert; die Seite eines Reiters nimmt ihn für diesen an. Einträge von Menüs und Menüleisten
+können einen haben; geht das Untermenü eines Eintrags auf, verschwindet der Tooltip. In #Custom_MouseMove aufgerufen,
+kann jede Stelle eines eigenen Controls ihren eigenen haben.
 
 **Eingabe:** text = Hinweis, leer = keiner
 
@@ -2007,7 +2155,7 @@ Lücken entstünden.
 gelten Schriftart, Größe, Stärke, kursiv, `letter-spacing`, `text-anchor`, `dominant-baseline`, `tspan` mit
 eigenem Platz und `text-decoration` für Striche unter, über und durch den Text. Zu beachten ist:
 
-- Fehlt die Schrift auf dem Rechner, erscheint die nächste aus `font-family`, sonst Segoe UI. Dann ist der Text
+- Fehlt die Schrift auf dem Rechner und unter denen aus `FontFromMemory`, erscheint die nächste aus `font-family`, sonst Segoe UI. Dann ist der Text
   anders breit, und `Report()` nennt die Schrift.
 - Schriften, die im SVG stecken, Text an einem Pfad und automatischer Umbruch werden nicht unterstützt.
 - Striche am Text liegen, wo die Schrift es vorgibt. Gepunktete, gewellte und doppelte erscheinen als einfacher
@@ -2940,6 +3088,7 @@ und dem Zoom der View wachsen.
 | `#Custom_Menu` | Kontextmenü gewünscht: Value = 0 mit der Maus, 1 mit der Tastatur |
 | `#Custom_Row` | nur #Role_List: Was steht in Zeile Value? Die Antwort gibt CustomRow() |
 | `#Custom_RowShow` | nur #Role_List: Zeile Value soll in den sichtbaren Teil rollen |
+| `#Custom_DoubleClick` | Doppelklick mit links, kommt nach dem zweiten #Custom_MouseDown |
 
 - **Rechte Maustaste:** Um ein Kontextmenü zu öffnen, genügt `#Custom_Menu`, diese Nachricht kommt auch mit der
   Menütaste und Umschalt+F10. Wer mit der rechten Taste etwas ziehen will, gibt bei `#Custom_RightDown` 1 zurück: Dann
@@ -2948,7 +3097,14 @@ und dem Zoom der View wachsen.
 - **Rückgabewert:** 1 heißt „erledigt“. Bei 0 macht das Control, was zu seiner Rolle gehört. Benutzt auch die
   Rolle Mausrad oder Taste nicht, scrollt der Bereich, in dem das Control liegt. Mit `#Role_Slider` ändert das Mausrad
   den Wert, solange das Control den Fokus hat.
+- **Doppelklick:** Der zweite schnelle Klick an derselben Stelle meldet erst `#Custom_MouseDown` und gleich danach
+  `#Custom_DoubleClick`, dann `#Custom_MouseUp`. Zeit und Abstand richten sich nach Windows, der dritte Klick beginnt von vorn. Der
+  Rückgabewert ist hier gleich. Soll der Doppelklick auslösen wie die Eingabetaste, genügt `CustomClick`.
 - **Umschalt und Strg:** `GetKeyState_(#VK_SHIFT) & $8000` sagt, ob die Taste bei der Eingabe unten ist.
+- **Tooltip je Stelle:** `ControlSetTooltip` in `#Custom_MouseMove` aufrufen, wenn die Maus die Stelle wechselt, mit leerem
+  Text, wo es keinen geben soll. Nicht bei jeder Bewegung: Auch derselbe Text schließt den Tooltip, der gerade zu sehen ist.
+  Rollen, die nur anzeigen (`#Role_Progress`, `#Role_Image`, `#Role_Text`), bekommen keine Maus.
+  `examples\Deutsch\EigeneControls.pb` zeigt es an der Farbwahl.
 - **Eigene Daten:** Mit `AllocateStructure()` bekommt jedes Control seine eigenen, `Info` ist der Zeiger darauf.
   Freigeben mit `FreeStructure(*Info)` bei `#Custom_Free`: Diese Nachricht kommt genau einmal, auch wenn der
   Benutzer nur das Fenster schließt. Das Handle gilt dann nicht mehr.
@@ -3501,7 +3657,7 @@ AUI::PathStroke(RGB(0, 0, 0), 1)
 
 Füllt den Pfad. Offene Teile zählen dabei als geschlossen.
 
-**Eingabe:** color wie bei PaintBox
+**Eingabe:** color wie bei PaintBox, nach PathGradient der Anfang des Verlaufs
 
 **Ausgabe:** 1, bei Fehler 0
 
@@ -3515,9 +3671,9 @@ AUI::PathFill(RGBA(0, 103, 192, 128))            ; halb durchsichtig
 
 `Ergebnis.l = AUI::PathStroke(color.l, width.f)`
 
-Zeichnet den Pfad als Linie mit runden Ecken und Enden.
+Zeichnet den Pfad als Linie mit runden Ecken und Enden. Striche von PathDash enden gerade.
 
-**Eingabe:** color wie bei PaintBox, width = Dicke
+**Eingabe:** color wie bei PaintBox, nach PathGradient der Anfang des Verlaufs; width = Dicke
 
 **Ausgabe:** 1, bei Fehler 0
 
@@ -3525,6 +3681,95 @@ Zeichnet den Pfad als Linie mit runden Ecken und Enden.
 ; ein Bogen wie an einem Tacho, je nach Wert
 AUI::PathArc(40, 40, 32, -120, 240 * AUI::ControlGetValue(Control) / 100)
 AUI::PathStroke(AUI::ThemeGetColor(AUI::#Palette_Accent), 5)
+```
+
+**Farbverläufe und Striche** gehören zum Pfad wie seine Linien und stehen vor `PathFill` oder `PathStroke`. Ein Verlauf gilt für den
+nächsten dieser beiden Aufrufe, ein Muster aus Strichen für das nächste `PathStroke`. Danach ist er verbraucht.
+
+```purebasic
+; eine Fläche, die nach unten verschwindet, mit gestricheltem Rand
+AUI::PathMove(10, 60) : AUI::PathLine(40, 20) : AUI::PathLine(90, 60) : AUI::PathClose()
+AUI::PathGradient(0, 20, 0, 60, RGBA(0, 103, 192, 1))
+AUI::PathFill(RGB(0, 103, 192))
+AUI::PathDash(6, 3, 0)
+AUI::PathStroke(RGB(0, 62, 115), 2)
+```
+
+Weil eine Deckkraft von 0 wie `RGB()` zählt, endet ein Verlauf ins Durchsichtige mit einer Deckkraft von 1. Zu sehen ist sie nicht.
+
+### PathGradient
+
+`Ergebnis.l = AUI::PathGradient(x1.f, y1.f, x2.f, y2.f, color2.l)`
+
+Gibt dem nächsten PathFill oder PathStroke einen Farbverlauf entlang einer Strecke. Er beginnt mit der Farbe, die dort
+steht, und endet mit color2. Davor und dahinter geht es mit diesen beiden Farben weiter.
+
+**Eingabe:** x1, y1, x2, y2 = Anfang und Ende der Strecke; color2 wie color bei PaintBox
+
+**Ausgabe:** 1, bei Fehler 0
+
+```purebasic
+; oben hell, unten dunkel, über die ganze Fläche
+AUI::PathMove(0, 0) : AUI::PathLine(X, 0) : AUI::PathLine(X, Y) : AUI::PathLine(0, Y)
+AUI::PathGradient(0, 0, 0, Y, RGB(0, 62, 115))
+AUI::PathFill(RGB(76, 194, 255))
+```
+
+### PathGradientRadial
+
+`Ergebnis.l = AUI::PathGradientRadial(x.f, y.f, radius.f, color2.l)`
+
+Wie PathGradient, aber von einer Mitte aus in alle Richtungen, zum Beispiel für ein Glanzlicht.
+
+**Eingabe:** x, y = Mitte, dort gilt die Farbe aus PathFill oder PathStroke; radius = Abstand, ab dem color2 gilt
+
+**Ausgabe:** 1, bei Fehler 0
+
+```purebasic
+; eine Kugel mit einem Glanzlicht links oben
+AUI::PathArc(40, 40, 30, 0, 360)
+AUI::PathGradientRadial(30, 28, 44, RGB(0, 62, 115))
+AUI::PathFill(RGB(200, 235, 255))
+```
+
+### PathGradientColor
+
+`Ergebnis.l = AUI::PathGradientColor(position.f, color.l)`
+
+Eine weitere Farbe mitten im Verlauf, beliebig viele in beliebiger Reihenfolge. Zwei an derselben Stelle ergeben eine
+scharfe Kante.
+
+**Eingabe:** position = Stelle von 0 (Anfang) bis 1 (Ende), color wie bei PaintBox
+
+**Ausgabe:** 1, bei Fehler 0
+
+```purebasic
+; ein Balken von Grün über Gelb nach Rot
+AUI::PathMove(0, Y / 2) : AUI::PathLine(X, Y / 2)
+AUI::PathGradient(0, 0, X, 0, RGB(196, 43, 28))
+AUI::PathGradientColor(0.6, RGB(255, 200, 0))
+AUI::PathStroke(RGB(16, 124, 16), 10)
+```
+
+### PathDash
+
+`Ergebnis.l = AUI::PathDash(dash.f, gap.f, offset.f)`
+
+Zeichnet das nächste PathStroke gestrichelt. Mehrere Aufrufe hintereinander ergeben zusammen ein Muster, zum Beispiel
+Strich und Punkt. In jedem Teil des Pfads beginnt es von vorn.
+
+**Eingabe:** dash = Länge der Striche, gap = der Lücken danach; mit dash 0 entstehen runde Punkte, so breit wie die Linie, dann
+enden alle Striche rund; offset = so weit ist das Muster am Anfang schon, sonst 0. Wer ihn laufend ändert, lässt die
+Striche wandern. Bei mehreren Aufrufen zählt die Summe
+
+**Ausgabe:** 1, bei Fehler 0
+
+```purebasic
+; Strich und Punkt im Wechsel
+AUI::PathMove(0, Y / 2) : AUI::PathLine(X, Y / 2)
+AUI::PathDash(12, 4, 0)
+AUI::PathDash(2, 4, 0)
+AUI::PathStroke(AUI::ThemeGetColor(AUI::#Palette_Text), 2)
 ```
 
 ## Diagramme
@@ -4069,6 +4314,7 @@ AUI::ControlSetText(status, "Gespeichert")       ; ein Screenreader liest das vo
 
 **Mausrad.** Slider, Drehregler, Zahlenfeld und eine zugeklappte ComboBox ändern ihren Wert, wenn sie den Fokus haben und die
 Maus über ihnen steht. Ohne Fokus scrollt der Bereich, in dem sie liegen: So verstellt niemand beim Scrollen aus Versehen etwas.
+Mit Strg ändert es den Zoom der ganzen View, wenn das Programm es mit `ViewEnableZoom` erlaubt. Sonst bekommt es das Fenster des Programms.
 
 **Alt+Buchstabe.** In Menüs wirkt ein `&` immer. Für Buttons und andere Beschriftungen schaltet das Programm es je View
 ein:

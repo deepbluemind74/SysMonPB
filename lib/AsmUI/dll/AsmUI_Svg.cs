@@ -1,4 +1,4 @@
-﻿// AsmUI_Svg.cs - Bilder und Oberflächen aus SVG für AsmUI 1.6.1, C# und andere .NET-Sprachen, Windows x64
+﻿// AsmUI_Svg.cs - Bilder und Oberflächen aus SVG für AsmUI 1.7.0, C# und andere .NET-Sprachen, Windows x64
 //
 // Erzeugt von tools\Build.ps1, zusammen mit AsmUI.cs übersetzen. Jede Funktion heißt wie in Referenz.md, statt
 // AUISvg::Load() also AUISvg.Load(). asmui.dll und asmui_svg.dll gehören neben das Programm und müssen aus derselben

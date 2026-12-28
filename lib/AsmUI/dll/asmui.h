@@ -1,4 +1,4 @@
-﻿/* asmui.h - AsmUI 1.6.1 für C und C++, Windows x64
+﻿/* asmui.h - AsmUI 1.7.0 für C und C++, Windows x64
 
    Erzeugt von tools\Build.ps1. Jede Funktion heißt wie in Referenz.md, statt AUI::ButtonCreate() also
    AUI_ButtonCreate(), jede Konstante ebenso: AUI_Event_Click statt AUI::#Event_Click. Was für andere Sprachen anders
@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define AUI_VERSION 10601 /* muss zu AUI_Version() passen */
+#define AUI_VERSION 10700 /* muss zu AUI_Version() passen */
 
 #define AUI_ErrorCode_None 0 /* alles in Ordnung */
 #define AUI_ErrorCode_NotInitialized 1 /* Init() fehlt */
@@ -39,11 +39,12 @@
 #define AUI_ErrorCode_WrongVersion 22 /* asmui_svg.dll und asmui.dll stammen aus verschiedenen Versionen */
 #define AUI_ErrorCode_InvalidPicture 23 /* kein Bild, das sich lesen lässt, oder abgeschnitten */
 #define AUI_ErrorCode_NotAsked 24 /* CustomRow() geht nur während AUI_Custom_Row */
+#define AUI_ErrorCode_InvalidFont 25 /* keine Schrift, die sich lesen lässt, oder abgeschnitten */
 #define AUI_Event_Click 1 /* Button oder Menüeintrag betätigt, Doppelklick oder Eingabetaste auf einer Zeile */
 #define AUI_Event_Change 2 /* der Benutzer hat Wert oder Text geändert */
 #define AUI_Event_Theme 3 /* Windows hat andere Farben, handle ist eine View */
 #define AUI_Event_Sort 4 /* der Benutzer hat eine Tabelle sortiert */
-#define AUI_Event_Zoom 5 /* der Benutzer hat ein Diagramm vergrößert oder verschoben */
+#define AUI_Event_Zoom 5 /* der Benutzer hat ein Diagramm vergrößert oder verschoben oder den Zoom einer View geändert */
 #define AUI_Event_Close 6 /* der Benutzer will eine Seite schließen, handle ist die Seite */
 #define AUI_Event_Move 7 /* der Benutzer hat einen Reiter verschoben, handle ist seine Seite */
 #define AUI_Event_Drop 8 /* der Benutzer hat etwas abgelegt, handle ist das Ziel */
@@ -86,6 +87,7 @@
 #define AUI_Custom_Menu 13 /* Kontextmenü gewünscht: Value = 0 mit der Maus, 1 mit der Tastatur */
 #define AUI_Custom_Row 14 /* nur AUI_Role_List: Was steht in Zeile Value? Die Antwort gibt CustomRow() */
 #define AUI_Custom_RowShow 15 /* nur AUI_Role_List: Zeile Value soll in den sichtbaren Teil rollen */
+#define AUI_Custom_DoubleClick 16 /* Doppelklick mit links, kommt nach dem zweiten AUI_Custom_MouseDown */
 #define AUI_State_Hover 1 /* die Maus steht darüber */
 #define AUI_State_Pressed 2 /* gedrückt, mit der Maus oder der Leertaste */
 #define AUI_State_Focused 4 /* hat den Tastaturfokus */
@@ -153,9 +155,14 @@ __declspec(dllimport) intptr_t AUI_ColumnCreate(intptr_t view, int32_t gap);
 __declspec(dllimport) intptr_t AUI_ComboCreate(intptr_t view, int32_t x, int32_t y, int32_t width, int32_t height);
 __declspec(dllimport) int32_t AUI_ControlEnable(intptr_t control, int32_t enabled);
 __declspec(dllimport) int32_t AUI_ControlFocus(intptr_t control);
+__declspec(dllimport) int32_t AUI_ControlGetHeight(intptr_t control);
 __declspec(dllimport) int32_t AUI_ControlGetScrollX(intptr_t control);
 __declspec(dllimport) const wchar_t *AUI_ControlGetText(intptr_t control);
 __declspec(dllimport) int32_t AUI_ControlGetValue(intptr_t control);
+__declspec(dllimport) int32_t AUI_ControlGetVisible(intptr_t control);
+__declspec(dllimport) int32_t AUI_ControlGetWidth(intptr_t control);
+__declspec(dllimport) int32_t AUI_ControlGetX(intptr_t control);
+__declspec(dllimport) int32_t AUI_ControlGetY(intptr_t control);
 __declspec(dllimport) int32_t AUI_ControlResize(intptr_t control, int32_t x, int32_t y, int32_t width, int32_t height);
 __declspec(dllimport) int32_t AUI_ControlReveal(intptr_t control);
 __declspec(dllimport) int32_t AUI_ControlSetAccessibleHeading(intptr_t control, int32_t level);
@@ -197,6 +204,7 @@ __declspec(dllimport) intptr_t AUI_EditorCreate(intptr_t view, int32_t x, int32_
 __declspec(dllimport) int32_t AUI_EditorSetWrap(intptr_t editor, int32_t on);
 __declspec(dllimport) int32_t AUI_EventSetCallback(AUI_EventProc callback, intptr_t info);
 __declspec(dllimport) intptr_t AUI_FontCreate(const wchar_t *family, int32_t weight, float spacing, int32_t flags);
+__declspec(dllimport) intptr_t AUI_FontFromMemory(intptr_t memory, int32_t size, int32_t weight, float spacing, int32_t flags);
 __declspec(dllimport) float AUI_FontTextHeight(intptr_t font, float size, const wchar_t *text, float width);
 __declspec(dllimport) float AUI_FontTextWidth(intptr_t font, float size, const wchar_t *text);
 __declspec(dllimport) intptr_t AUI_GroupCreate(intptr_t view, int32_t x, int32_t y, int32_t width, int32_t height, const wchar_t *text);
@@ -246,7 +254,11 @@ __declspec(dllimport) float AUI_PaintTextWidth(const wchar_t *text, int32_t flag
 __declspec(dllimport) int32_t AUI_PathArc(float x, float y, float radius, float start, float sweep);
 __declspec(dllimport) int32_t AUI_PathClose(void);
 __declspec(dllimport) int32_t AUI_PathCurve(float x1, float y1, float x2, float y2, float x, float y);
+__declspec(dllimport) int32_t AUI_PathDash(float dash, float gap, float offset);
 __declspec(dllimport) int32_t AUI_PathFill(int32_t color);
+__declspec(dllimport) int32_t AUI_PathGradient(float x1, float y1, float x2, float y2, int32_t color2);
+__declspec(dllimport) int32_t AUI_PathGradientColor(float position, int32_t color);
+__declspec(dllimport) int32_t AUI_PathGradientRadial(float x, float y, float radius, int32_t color2);
 __declspec(dllimport) int32_t AUI_PathLine(float x, float y);
 __declspec(dllimport) int32_t AUI_PathMove(float x, float y);
 __declspec(dllimport) int32_t AUI_PathStroke(int32_t color, float width);
@@ -299,6 +311,7 @@ __declspec(dllimport) int32_t AUI_ThemeSetColor(int32_t theme, int32_t index, in
 __declspec(dllimport) int32_t AUI_ThemeTitleBar(intptr_t window);
 __declspec(dllimport) int32_t AUI_Version(void);
 __declspec(dllimport) intptr_t AUI_ViewCreate(intptr_t parent, int32_t x, int32_t y, int32_t width, int32_t height);
+__declspec(dllimport) int32_t AUI_ViewEnableZoom(intptr_t view, int32_t on);
 __declspec(dllimport) intptr_t AUI_ViewGetFocus(intptr_t view);
 __declspec(dllimport) int32_t AUI_ViewGetZoom(intptr_t view);
 __declspec(dllimport) int32_t AUI_ViewResize(intptr_t view, int32_t x, int32_t y, int32_t width, int32_t height);

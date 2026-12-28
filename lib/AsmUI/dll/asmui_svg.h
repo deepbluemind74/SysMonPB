@@ -1,4 +1,4 @@
-﻿/* asmui_svg.h - Bilder und Oberflächen aus SVG für AsmUI 1.6.1, C und C++, Windows x64
+﻿/* asmui_svg.h - Bilder und Oberflächen aus SVG für AsmUI 1.7.0, C und C++, Windows x64
 
    Erzeugt von tools\Build.ps1. Jede Funktion heißt wie in Referenz.md, statt AUISvg::Load() also AUISvg_Load().
 

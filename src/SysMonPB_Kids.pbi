@@ -346,7 +346,7 @@ Procedure DinoPage(w.d, h.d)
   gPaper = RGBA(248, 250, 226, 130) : ShipFill(0, 0, w, h, RGBA(244, 248, 220, 255))
   RandomSeed(31)
   For i = 1 To 42                         ; Fußspuren und Blätter
-    x = Random(Int(w)) : y = 40 + Random(Int(h - 40)) : AddPathEllipse(x, y, 6, 8) : AddPathEllipse(x - 7, y - 10, 2.6, 5, 0, 360, -20) : AddPathEllipse(x, y - 13, 2.6, 5) : AddPathEllipse(x + 7, y - 10, 2.6, 5, 0, 360) : VectorSourceColor(RGBA(140, 190, 90, 70)) : FillPath()
+    x = Random(Int(w)) : y = 40 + Random(Int(h - 40)) : AddPathEllipse(x, y, 6, 8) : AddPathEllipse(x - 7, y - 10, 2.6, 5) : AddPathEllipse(x, y - 13, 2.6, 5) : AddPathEllipse(x + 7, y - 10, 2.6, 5) : VectorSourceColor(RGBA(140, 190, 90, 70)) : FillPath()
   Next
   ForEach gShipBox()
     With gShipBox()

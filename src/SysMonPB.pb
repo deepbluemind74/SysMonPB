@@ -952,9 +952,12 @@ Procedure Collect(*s.sysmon_stats)
   gReadings + 1
   If Right(label, 1) <> "0" : label = "" : EndIf      ; nur alle zehn Sekunden eine Zeit an der Achse
   ForEach *s\gpus() : If names : names + #LF$ : EndIf : names + *s\gpus()\name : If ListIndex(*s\gpus()) : names + Space(ListIndex(*s\gpus())) : EndIf : Next      ; zwei gleiche Karten unterscheiden sich in den Leerzeichen
-  If names : DataNames(@mGpu, names) : EndIf
+  If names And DataNames(@mGpu, names) : gGpu\hot = -1 : gGpu\hotSeries = 0 : EndIf      ; die Reihe unter der Maus kann weg sein
   names = "" : ForEach *s\drives() : If *s\drives()\kind <> "network" : names + #LF$ + Left(*s\drives()\name, 2) : both + #LF$ + Left(*s\drives()\name, 2) + "|read" + #LF$ + Left(*s\drives()\name, 2) + "|written" : EndIf : Next
-  If names : DataNames(@mAct, Mid(names, 2)) : DataNames(@mTraffic, Mid(both, 2)) : EndIf
+  If names
+    If DataNames(@mAct, Mid(names, 2)) : gAct\hot = -1 : gAct\hotSeries = 0 : EndIf
+    DataNames(@mTraffic, Mid(both, 2))
+  EndIf
   DataStep(@mCpu, label, at) : DataStep(@mMem, label, at) : DataStep(@mNet, label, at)
   DataStep(@mGpu, label, at) : DataStep(@mAct, label, at) : DataStep(@mTraffic, label, at)
   ForEach *s\gpus() : DataPut(@mGpu, ListIndex(*s\gpus()), *s\gpus()\load) : Next
@@ -1130,6 +1133,7 @@ Procedure ShowDialog(on)
   AUI::ControlEnable(gTable, 1 - on) : AUI::ControlEnable(gTheme, 1 - on) : AUI::ControlEnable(gPanel, 1 - on) : AUI::ControlEnable(gInfo, 1 - on)
   AUI::ControlEnable(gCpu\handle, 1 - on) : AUI::ControlEnable(gMem\handle, 1 - on) : AUI::ControlEnable(gNet\handle, 1 - on) : AUI::ControlEnable(gCores, 1 - on)
   AUI::ControlEnable(gDisk\handle, 1 - on) : AUI::ControlEnable(gClocks\handle, 1 - on)
+  AUI::ControlEnable(gAct\handle, 1 - on) : AUI::ControlEnable(gGpu\handle, 1 - on) : AUI::ControlEnable(gHudSwitch, 1 - on)
   ShowPick()
   If on : AUI::ControlFocus(gYes) : Else : AUI::ControlFocus(gTable) : EndIf
 EndProcedure

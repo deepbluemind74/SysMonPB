@@ -1199,6 +1199,7 @@ Procedure ChartUpdate(*c.CHART)
   ChartData(*c) : *d = *c\d : text = Tr(*d\title) + *d\suffix : count = *d\count
   If *c\hot >= count : *c\hot = -1 : EndIf
   If *c\kind = #Chart_Line
+    If *c\hotSeries > ArraySize(*d\s()) : *c\hot = -1 : *c\hotSeries = 0 : EndIf      ; die Reihe gibt es nicht mehr
     If *c\hot >= 0 And IsNaN(*d\s(*c\hotSeries)\v(*c\hot)) : *c\hot = -1 : EndIf
     For i = 0 To ArraySize(*d\s())
       If count And IsNaN(*d\s(i)\v(count - 1)) = 0 : text + ", " + Tr(*d\s(i)\name) + " " + Number(*d\s(i)\v(count - 1), 1) : EndIf

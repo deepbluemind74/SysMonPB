@@ -91,12 +91,12 @@ Procedure TrayOpen()
   SetForegroundWindow_(window)
 EndProcedure
 
-; NOTIFYICONDATA auf x64, die Lücken ausgeschrieben
+; NOTIFYICONDATA auf x64, die Lücken ausgeschrieben. Es müssen genau 976 Byte sein, sonst zeigt Windows nichts an und meldet trotzdem Erfolg
 Structure TRAYNOTE
   size.l : pad1.l : window.i : id.l : flags.l : message.l : pad2.l : icon.i
   tip.u[128] : state.l : stateMask.l
   info.u[256] : version.l
-  title.u[64] : infoFlags.l : guid.a[16] : pad3.l : balloonIcon.i
+  title.u[64] : infoFlags.l : guid.a[16] : balloonIcon.i
 EndStructure
 
 ; eine Meldung von Windows am Symbol. Ausgabe: hat Windows sie angenommen?

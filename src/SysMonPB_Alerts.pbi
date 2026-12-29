@@ -55,7 +55,7 @@ EndProcedure
 
 ; nach jeder Messung, auch minimiert
 Procedure AlertCheck(*s.sysmon_stats)
-  Protected v.d, name.s, waiting, said = ListSize(gAlertSaid()), flash.FLASHWINFO
+  Protected v.d, name.s, waiting, said = ListSize(gAlertSaid()), gone, shown, NewMap here(), flash.FLASHWINFO
   If gAlertCpu
     v = AverageOf(@mCpu, 0, gAlertCpuFor)
     If gAlertedCpu = 0 And v >= gAlertCpuAt
@@ -73,6 +73,18 @@ Procedure AlertCheck(*s.sysmon_stats)
     EndIf
   EndIf
   If gAlertDrive
+    ForEach *s\drives() : here(Left(*s\drives()\name, 2)) = 1 : Next
+    ForEach gAlertedDrive()               ; abgezogen: Die Warnung ist erledigt, und wieder angesteckt gibt es eine neue
+      name = MapKey(gAlertedDrive()) : If here(name) : Continue : EndIf
+      ForEach gAlertSaid()
+        If Left(gAlertSaid(), 6) = "Drive " And StringField(gAlertSaid(), 2, #TAB$) = name : DeleteElement(gAlertSaid()) : said - 1 : gone = 1 : EndIf
+      Next
+      DeleteMapElement(gAlertedDrive())
+    Next
+    If gone
+      shown = Bool(gStatusText = gAlertText) : gAlertText = AlertLine("  ")
+      If shown : If gAlertText : ShowStatus(gAlertText) : Else : ShowStatus("Live figures, once a second.") : EndIf : EndIf
+    EndIf
     ForEach *s\drives()
       If *s\drives()\kind <> "fixed" Or *s\drives()\total <= 0 : Continue : EndIf
       name = Left(*s\drives()\name, 2) : v = *s\drives()\free * 100.0 / *s\drives()\total
